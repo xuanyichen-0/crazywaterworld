@@ -1,0 +1,40 @@
+import { newStateFunction } from './fixtures/console-state.mjs';
+import assert from 'node:assert/strict';import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import{EventEmitter}from'node:events';
+import{loadProtocol}from'../src/proto.mjs';import{getConfig}from'../src/config.mjs';
+import{surveyWorld,rerollResidentOrder,watchResidentRefreshes,planWorld}from'../src/world.mjs';
+import{createUsageLedger,defaultSettings,settingsUiRules}from'../src/automation-settings.mjs';
+import{idleAutomationControls,automationControls,setAutomationControl}from'../src/automation-controls.mjs';
+import{automationTasks}from'../src/automation.mjs';
+import{resourceFieldRows,resourceFieldTotals}from'../src/resource-fields.mjs';import{PAGE}from'../src/page.mjs';
+const config=getConfig(),protocol=loadProtocol(),folder=fs.mkdtempSync(path.join(os.tmpdir(),'cw-orders-controls-'));let count=0,seq=0;
+const test=async(name,fn)=>{await fn();count++;console.log('通过：'+name);};
+function renderedConfigGroups() {
+ const script=fs.readFileSync(new URL('../src/settings-ui.js',import.meta.url),'utf8');
+ const renderStart=script.indexOf('function configRender()');
+ const modelStart=script.indexOf('  const groups =',renderStart),modelEnd=script.indexOf('  const movedFields =',modelStart);
+ assert(modelStart>renderStart&&modelEnd>modelStart);
+ return newStateFunction('data',script.slice(0,script.indexOf('function configGet('))+'\nconfigEditor.data=data;\n'+script.slice(modelStart,modelEnd)+'\nreturn groups;')({tasks:automationTasks,rules:settingsUiRules()});
+}
+function fixture(existing){
+ const client=new EventEmitter(),player={playerId:123,worldId:2002001001,level:37,scenarioId:1};
+ const state={orders:[{index:1,workerId:1,textId:0,isSpecial:false,refreshTime:0,requirements:[{id:'木材',num:3}]}],writes:[],mode:'ok',reads:0,beforeRead:null};
+ client.request=async(name,body={},response=name.replace(/Request$/,'Response'))=>{
+  let reply;if(name==='OnWaterRequest'){state.reads++;await state.beforeRead?.();reply={building:[],workerOrder:state.orders};}
+  else if(name==='AllItemRequest')reply={items:[{itemId:'木材',num:100}]};else if(name==='AllResourceRequest')reply={list:[]};else if(name==='WeekInfoRequest')reply={activityTime:[]};else if(name==='MyResFieldsRequest')reply={info:{fields:[],maxNum:15}};else if(name==='MyFleetsRequest')reply={fleets:[]};else throw Error('未允许请求 '+name);
+  return protocol[response].decode(protocol[response].encode(reply).finish());
+ };
+ client.sendWatch=async(name,body)=>{assert.equal(name,'DenyOrderRequest');protocol[name].decode(protocol[name].encode(body).finish());state.writes.push(body);if(state.mode==='reject')throw Object.assign(Error('明确拒绝'),{prompt:{prompt:5},request:name});if(state.mode==='unknown')throw Error('结果未知');if(state.mode==='silent')return;state.orders[0].refreshTime=Math.floor(Date.now()/1000)+60;client.emit('message',{name:'SCWorkerOrder',body:{order:state.orders}});};
+ const file=existing||path.join(folder,++seq+'.json'),ledger=createUsageLedger('fixture',{file});watchResidentRefreshes(client,ledger,player);
+ const read=()=>surveyWorld(client,protocol,{config,player,ordersOnly:true,includeWeekOrder:false});
+ const refresh=key=>rerollResidentOrder(client,protocol,{index:1,orderKey:key,config,player,ledger,enabled:()=>true});
+ return{client,player,state,ledger,file,read,refresh};
+}
+await test('当前订单手动换单，真实协议推送刷新时间后才确认',async()=>{const f=fixture(),s=await f.read(),r=await f.refresh(s.orders[0].orderKey);assert.equal(r.status,'confirmed');assert.equal(f.state.writes.length,1);assert((await f.read()).orders[0].refreshTime>0);await assert.rejects(f.refresh(s.orders[0].orderKey),/变化|刷新/);assert.equal(f.state.writes.length,1);});
+await test('预检期间订单变化、角色等级不足、暂停均不发送',async()=>{const a=fixture(),s=await a.read();a.state.beforeRead=()=>a.state.orders[0].textId=123;await assert.rejects(a.refresh(s.orders[0].orderKey),/刷新|变化/);assert.equal(a.state.writes.length,0);const b=fixture(),t=await b.read();b.player.level=11;await assert.rejects(b.refresh(t.orders[0].orderKey),/12级/);b.player.level=37;await assert.rejects(rerollResidentOrder(b.client,protocol,{index:1,orderKey:t.orders[0].orderKey,config,player:b.player,ledger:b.ledger,enabled:()=>false}),/取消/);assert.equal(b.state.writes.length,0);});
+await test('静默未更新不能报成功，未知结果阻断自动与手动，跨重启保持',async()=>{const f=fixture();f.state.mode='silent';const s=await f.read();await assert.rejects(f.refresh(s.orders[0].orderKey),/待确认/);const after=await f.read();assert.equal(after.orders[0].refreshPending,true);assert.equal(after.orders[0].orderKey,null);const plan=planWorld(after,{config,allowReroll:true,enabled:()=>true});assert(!plan.actions.some(a=>['finishOrder','denyOrder'].includes(a.kind)));const g=fixture(f.file),resumed=await g.read();assert.equal(resumed.orders[0].orderKey,null);g.state.orders[0].refreshTime=Math.floor(Date.now()/1000)+60;const updated=await g.read();assert.equal(updated.orders[0].refreshPending,false);assert.equal(Object.keys(g.ledger.keyRecords()).length,0);assert.equal(g.state.writes.length,0);});
+await test('明确拒绝允许重新读取，未知错误保持待确认',async()=>{for(const mode of ['reject','unknown']){const f=fixture();f.state.mode=mode;const s=await f.read();await assert.rejects(f.refresh(s.orders[0].orderKey));const r=await f.read();assert.equal(r.orders[0].refreshPending,mode==='unknown');assert.equal(f.state.writes.length,1);}});
+await test('并发换同一单最多发送一次',async()=>{const f=fixture(),s=await f.read();await Promise.allSettled([f.refresh(s.orders[0].orderKey),f.refresh(s.orders[0].orderKey)]);assert.equal(f.state.writes.length,1);});
+await test('原配置值及子项选择保留，超凡英雄和联盟商船迁往活动后其余挂机入口完整',()=>{const required=['loop.world','building.enabled','factory.enabled','farm.enabled','resident.enabled','gather.enabled','cargo.enabled','events.enabled','pet.enabled','museum.runEnabled','forge.enabled','gold.enabled','worldBoss.enabled','radar.runEnabled','treasure.enabled','cityWar.enabled','antique.enabled','pirate.enabled','appointments.enabled','schedule.pirate','schedule.shop','progression.enabled','pirateHunt.enabled','heroes.enabled','dailies.enabled','loop.tasks','loop.dailies','alliance.enabled','guildFort.enabled','silicon.enabled','resourceFields.enabled'];assert.deepEqual(new Set(idleAutomationControls.map(c=>c.key)),new Set(required));const groups=renderedConfigGroups();for(const control of idleAutomationControls)assert(groups.some(group=>group.id===control.configTarget),'配置入口必须存在：'+control.configTarget);assert.deepEqual(new Set(idleAutomationControls.map(c=>c.idleGroup)),new Set(['基地','世界','英雄','藏品','装备','日常']));const before=defaultSettings();before.resident.minExp=400;before.resident.reroll=true;before.factory.produce=false;const after=setAutomationControl(before,'factory.enabled',false);const expected=structuredClone(before);expected.factory.enabled=false;assert.deepEqual(after,expected);assert(!settingsUiRules().controlFields.includes('resident.reroll'));assert(!settingsUiRules().controlFields.includes('building.upgrade'));assert(automationControls.some(c=>c.key==='resident.reroll'));});
+await test('三类基础小时合计来自结构化数值，缺数据不伪造零',()=>{const info={fields:[{cityId:39,type:3},{cityId:18,type:2},{cityId:1,type:1}]},player={worldId:2002001001,scenarioId:1};const rows=resourceFieldRows(config,player,info,[{id:1001,level:8}]);assert.deepEqual(resourceFieldTotals(info,rows).map(r=>r.perHour),[660,540,780]);assert.equal(resourceFieldTotals(info,resourceFieldRows(config,player,info,null))[2].perHour,null);assert(resourceFieldTotals(null,[]).every(r=>r.perHour===null));assert(resourceFieldTotals({fields:[]},[]).every(r=>r.perHour===0));});
+await test('页面和倒计时脚本可解析，旧总控区域消失，细项没有丢失',()=>{assert(!PAGE.includes('id="idle-master-controls"'));for(const category of ['base','world','heroes','antique','equipment','daily'])assert(PAGE.includes('data-config-tab="'+category+'"'));assert(PAGE.includes('不达最低经验或金币时自动换单'));assert(PAGE.includes('data-order-refresh-at'));for(const block of PAGE.matchAll(/<script>([\s\S]*?)<\/script>/g))newStateFunction(block[1]);});
+console.log('订单与模块分工专项 '+count+'/'+count+' 通过');

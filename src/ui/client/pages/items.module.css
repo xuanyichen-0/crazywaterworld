@@ -1,0 +1,83 @@
+@layer page {
+  .content {
+    container: inventory / inline-size;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+
+  .toolbar,
+  .row,
+  .facets,
+  .kinds {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .kinds {
+    margin-inline-end: auto;
+  }
+
+  .search {
+    width: min(100%, 14rem);
+  }
+
+  .facets {
+    align-items: end;
+  }
+
+  .facets label {
+    display: grid;
+    gap: 0.375rem;
+  }
+
+  .list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+    align-content: start;
+    gap: 0.5rem;
+    max-height: 60dvh;
+    overflow: auto;
+  }
+
+  .list:empty {
+    display: none;
+  }
+
+  .identity {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+  }
+
+  .identity > :first-child {
+    grid-row: span 2;
+  }
+
+  @container inventory (max-width: 40rem) {
+    .kinds {
+      flex-basis: 100%;
+    }
+
+    .search {
+      flex: 1 1 8rem;
+    }
+
+    .list {
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+      max-height: 65dvh;
+    }
+
+    .identity > :first-child {
+      grid-row: auto;
+    }
+
+    .meta {
+      grid-column: 1 / -1;
+    }
+  }
+}

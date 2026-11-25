@@ -1,0 +1,314 @@
+/* 挂机配置页的布局。控件外观统一写在 src/ui/theme.css。 */
+#config-root { min-width:0 }
+.config-toolbar { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 0; position:sticky; top:var(--header-h); z-index:5; background:var(--background) }
+.config-owner { display:grid; gap:4px; min-width:0 }
+.config-owner .title-with-help { flex-wrap:nowrap }
+.config-owner strong { min-width:0; font-size:16px; font-weight:600; line-height:1.3; overflow-wrap:anywhere }
+/* 保存状态保持单行，避免窄屏文案切换改变工具栏高度。 */
+#config-state { color:var(--muted-foreground); min-height:1.5em; line-height:1.5; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#config-state[data-dirty=true] { color:var(--warning); font-weight:500 }
+.config-actions { display:flex; gap:var(--compact-control-gap); flex:none }
+.config-intro { color:var(--muted-foreground); padding:12px 0 16px; max-width:75ch }
+.config-tabs { width:fit-content; max-width:100%; margin-bottom:12px }
+.config-tabs,.config-subtabs { height:calc(var(--compact-control-height) + 6px); min-height:0 }
+.config-families { height:calc(var(--compact-control-height) + 1px); min-height:0 }
+#config-root [role=tablist]>[role=tab] { flex:0 0 auto; height:var(--compact-control-height); padding-block:0; padding-inline:8px }
+
+.config-sheet { overflow:visible }
+.config-families { display:flex; width:100%; margin:0; padding-inline:24px; border-bottom:1px solid var(--border) }
+.config-sheet>.config-subtabs,#config-fields .config-subtabs { display:flex; margin:16px 24px 0; width:fit-content; max-width:calc(100% - 48px) }
+.config-section { margin:0 24px; padding:16px 0; border:0; scroll-margin-top:calc(var(--header-h) + 64px); min-width:0 }
+.config-subheading { margin:20px 0 8px; scroll-margin-top:calc(var(--header-h) + 64px) }
+.config-section-intro { color:var(--muted-foreground); margin:0 0 12px; max-width:70ch }
+.mainline-progress { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:0 0 12px; padding:12px clamp(8px,2vw,16px); border:1px solid var(--border); border-radius:10px; background:var(--card); container:progress-card / inline-size }
+.mainline-progress>section { grid-column:1 / -1; min-width:0 }
+#config-mainline-progress { container-type:inline-size }
+.mainline-progress-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px }
+.mainline-progress h3 { margin:0; font-size:14px; font-weight:600 }
+.mainline-progress-note { color:var(--muted-foreground); font-size:12px }
+#config-mainline-progress>p,.mainline-progress-stages { margin:12px 0 0 }
+.mainline-progress-stages { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.2fr) repeat(3,minmax(0,1fr)); gap:clamp(2px,1.3cqi,6px); list-style:none; padding:0; text-align:center }
+.mainline-progress-stages li { min-width:0 }
+.mainline-stage-number { display:grid; place-items:center; height:29px; border:1px solid var(--border); border-radius:4px; color:var(--muted-foreground); font-size:clamp(11px,3.8cqi,16px); font-weight:600; font-variant-numeric:tabular-nums }
+.mainline-progress-stages [data-state=passed] .mainline-stage-number { border-color:color-mix(in srgb,#168497 42%,var(--border)); background:color-mix(in srgb,#168497 9%,var(--card)); color:var(--foreground) }
+.mainline-progress-stages [aria-current=step] .mainline-stage-number { border-color:#116676; background:#116676; color:white; font-weight:750 }
+.config-trial-progress { margin-top:14px; padding-top:10px; border-top:1px solid var(--border) }
+.config-trial-progress table { width:100%; margin-top:6px; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums }
+.config-trial-progress :is(th,td) { height:auto; padding:5px 0; text-align:end; vertical-align:middle }
+.config-trial-progress thead th { font-size:12px; font-weight:400; color:var(--muted-foreground) }
+.config-trial-progress tr>th:first-child { text-align:start }
+.config-trial-progress tbody th { font-weight:500 }
+.config-trial-progress small { display:block }
+@container progress-card (min-width:40rem) {
+  .mainline-progress>section { grid-column:auto }
+  #config-mainline-progress { padding-inline-end:18px }
+  .config-trial-progress { margin:0; padding:0 0 0 18px; border-top:0; border-inline-start:1px solid var(--border) }
+  .config-trial-progress table { margin-top:4px }
+  .config-trial-progress :is(th,td) { padding-block:2px }
+}
+
+.config-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,420px); align-items:center; gap:6px 24px; padding:8px 0; min-height:44px; border-bottom:1px solid var(--border); scroll-margin-top:calc(var(--header-h) + 64px) }
+.config-row:last-child { border-bottom:0 }
+.config-row.is-wide { grid-template-columns:minmax(0,1fr); gap:8px }
+.config-label { line-height:1.45; cursor:pointer; min-width:0 }
+.config-help { display:block; color:var(--muted-foreground); font-weight:400; line-height:1.6; margin-top:4px; max-width:65ch }
+.config-control { min-width:0 }
+.config-row[data-kind=time]>.config-control { display:grid; justify-items:end }
+.config-row[data-kind=time] input { width:10rem; max-width:100% }
+.config-row[data-kind=switch] .config-control { justify-self:end }
+.config-control>button[role=switch] { margin-left:0 }
+.config-module-control { padding-block:12px }
+.config-module-control .config-label-line { flex-wrap:wrap }
+.config-module-control .config-help { flex-basis:100% }
+
+/* 设置主项统一平铺为分隔线列表，展开后的参数沿左侧引导线逐层缩进。 */
+.config-branch { min-width:0; margin:0; padding:0 }
+.config-branch>.config-row { padding-block:8px; border-bottom:1px solid var(--border) }
+.config-children { min-width:0; margin:0 0 12px 6px; padding:2px 14px }
+.config-children .config-children { margin-left:6px; padding-right:8px }
+.config-row.has-children>.config-control { display:flex; justify-content:flex-end; align-items:center; gap:10px; flex-wrap:wrap }
+.config-row.has-children>.config-control>.config-select { flex:1; width:auto; min-width:0 }
+.config-row.has-children>.config-control>.config-field-error { flex-basis:100% }
+/* 多行优先级列表独占控件列，展开入口固定在列表上方。 */
+.config-row.has-children[data-kind=priority] { align-items:start }
+.config-row.has-children[data-kind=priority]>.config-label-line { padding-top:6px }
+.config-row.has-children[data-kind=priority]>.config-control { display:grid; grid-template-columns:minmax(0,1fr); gap:4px }
+.config-row.has-children[data-kind=priority]>.config-control>.config-disclosure { justify-self:end }
+.config-disclosure { flex:none; display:inline-flex; justify-content:center; align-items:center; gap:6px; min-height:32px; padding:4px 8px; font-size:12px; line-height:20px; white-space:nowrap }
+.config-disclosure::after { width:12px; height:12px; flex:none }
+
+.config-number { display:flex; align-items:center; justify-content:flex-end; gap:8px; max-width:100% }
+.config-number span { color:var(--muted-foreground); flex:none; min-width:1em }
+.config-input,.config-select { width:100% }
+.config-field-error { color:var(--destructive); margin-top:4px }
+.config-message { margin:8px 0; overflow-wrap:anywhere }
+
+/* 多选下拉使用浮层，展开时不改变配置行高度。 */
+.config-multi { position:relative }
+.config-multi[open] { z-index:30 }
+.config-multi-panel { position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:30; max-height:min(420px,70vh); overflow:auto; overscroll-behavior:contain }
+.config-multi.open-up>.config-multi-panel { top:auto; bottom:calc(100% + 4px) }
+.config-multi>.config-multi-panel[popover] { position:fixed; inset:auto; margin:0; min-width:0; box-sizing:border-box }
+
+.config-option-list { max-height:224px; overflow:auto; scrollbar-width:thin; margin-top:4px }
+.config-option span { overflow-wrap:anywhere }
+.config-radio { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:4px 12px }
+.config-radio .config-option { padding:4px; white-space:nowrap }
+.config-radio .config-option:hover { background:transparent }
+
+.config-player-picker { min-width:0; border:1px solid var(--border); border-radius:12px; background:var(--card) }
+.config-player-picker>.config-multi { border:0; border-radius:inherit; box-shadow:none }
+.config-player-picker>.config-multi>summary { min-height:44px; gap:8px; padding:8px 14px; border:0; border-radius:inherit }
+.config-player-count { margin-inline-start:auto; color:var(--muted-foreground); font-size:13px; font-variant-numeric:tabular-nums }
+.config-player-list { margin:0; padding:0 14px; max-height:min(18rem,42dvh); overflow-y:auto; scrollbar-width:thin; list-style:none }
+.config-player-list[tabindex] { overscroll-behavior-y:contain }
+.config-player-row { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; padding:9px 0; border-top:1px solid var(--border) }
+.config-player-identity { display:grid; flex:1 1 9rem; gap:2px; min-width:0; overflow-wrap:anywhere; line-height:1.4 }
+.config-player-identity small,.config-player-status { color:var(--muted-foreground); font-size:12px }
+.config-player-identity small { font-variant-numeric:tabular-nums }
+.config-player-row-actions { display:none; max-width:100%; margin-inline-start:auto }
+.is-editing .config-player-row-actions:not(:empty) { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:4px }
+#config-root .config-player-row-actions button { max-width:100%; height:auto; white-space:normal; overflow-wrap:anywhere }
+.config-player-footer { display:flex; align-items:center; flex-wrap:wrap; gap:0 4px; padding:0 6px; border-top:1px solid var(--border); container:player-footer / inline-size }
+.config-player-footer .config-player-action { border-color:transparent; box-shadow:none; background:transparent; color:#0062be }
+[data-theme=dark] .config-player-footer .config-player-action { color:#75baff }
+.config-player-footer .config-player-action:hover { background:var(--accent) }
+#config-root .config-player-action { min-height:44px }
+.config-player-footer button:last-child { margin-inline-start:auto }
+.config-player-status { min-width:0; flex:1 1 6rem; overflow-wrap:anywhere }
+.config-player-status:empty { display:none }
+@container player-footer (max-width:17rem) {
+  .config-player-status { order:1; flex-basis:100%; padding:0 8px 4px }
+}
+.config-player-headline { display:flex; align-items:baseline; gap:2px 8px; flex-wrap:wrap }
+.config-player-power { margin-inline-start:auto; white-space:nowrap; color:var(--muted-foreground); font-size:12px; font-variant-numeric:tabular-nums }
+.config-player-picker .config-option>span { flex:1; min-width:0 }
+.config-player-picker .config-add input { min-width:0; flex:1; width:100% }
+.config-select-foot { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px; font-size:12px; color:var(--muted-foreground) }
+.config-select-foot-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; margin-inline-start:auto }
+
+.config-order-row { display:grid; grid-template-columns:20px minmax(90px,1fr) auto; align-items:center; gap:8px; border-bottom:1px solid var(--border); padding:8px 0 }
+.config-order-row:last-child { border-bottom:0 }
+.config-dispatch-row, .config-demand-row { display:grid; grid-template-columns:20px minmax(0,1fr) auto; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid var(--border) }
+.config-dispatch-row:last-child, .config-demand-row:last-child { border-bottom:0 }
+.config-dispatch-sortable { grid-template-columns:30px 20px minmax(0,1fr) auto; position:relative }
+.config-dispatch-handle { width:30px; min-height:34px; padding:0; font-size:20px; cursor:grab; touch-action:none; user-select:none }
+.config-dispatch-sortable[data-dragging] { opacity:.55; background:var(--muted) }
+.config-dispatch-sortable[data-dragging] .config-dispatch-handle { cursor:grabbing }
+.config-dispatch-sortable[data-drop]::after { content:''; position:absolute; left:0; right:0; height:2px; background:var(--primary); pointer-events:none }
+.config-dispatch-sortable[data-drop=before]::after { top:-1px }
+.config-dispatch-sortable[data-drop=after]::after { bottom:-1px }
+.config-war-role { grid-template-columns:minmax(0,1fr) 84px auto }
+.config-war-fleet { min-width:0 }
+.config-war-strategy { margin-top:0 }
+[data-config-branch="cityWar.fleetIds"]>.config-children { border-left:1px solid var(--border) }
+.config-war-strategy .config-row[data-kind=choice] { grid-template-columns:minmax(0,1fr) minmax(0,320px) }
+.config-dispatch-row .config-order-tools { grid-column:auto; flex-wrap:nowrap }
+.config-dispatch-row .config-order-name { overflow-wrap:normal; word-break:normal }
+.config-order-num { color:var(--muted-foreground); font-size:12px; font-variant-numeric:tabular-nums }
+.config-order-name { min-width:0; line-height:1.5 }
+.config-order-tools { display:flex; justify-content:flex-end; flex-wrap:wrap; align-items:center; gap:4px }
+.config-order-tools .config-option { padding:2px 8px 2px 0 }
+.config-order-tools .config-option:hover { background:transparent }
+.config-add { display:flex; gap:8px; align-items:center; padding:8px 0 4px }
+.config-add select { flex:1; min-width:0; width:auto }
+[data-refill-products] { container:refill-products / inline-size }
+.config-refill-line { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(20rem,1.3fr) auto; align-items:center; gap:8px 14px }
+.config-refill-product [data-slot=native-select-wrapper] { width:12rem; flex:0 1 12rem }
+.config-refill-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+.config-refill-fields label { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:6px }
+.config-refill-fields [data-slot=input] { width:100% }
+@container refill-products (width < 45rem) {
+  .config-refill-line { grid-template-columns:minmax(0,1fr) auto }
+  .config-refill-product { grid-column:1 / -1 }
+}
+@container refill-products (width < 32rem) {
+  .config-refill-line { grid-template-columns:minmax(0,1fr) }
+  .config-refill-fields label { grid-template-columns:minmax(0,1fr); gap:3px }
+}
+.config-refill-add { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:12px 16px }
+[data-refill-rules]:not(:empty) + .config-refill-add { border-top:1px solid var(--border) }
+.config-refill-add > [data-slot=native-select-wrapper] { flex:0 1 14rem }
+@media (max-width:639px) {
+  .config-refill-add { display:grid; grid-template-columns:minmax(0,1fr) auto; padding:10px 12px }
+  .config-refill-add > [data-slot=native-select-wrapper] { grid-column:1 }
+  .config-refill-add button { grid-column:2; grid-row:1 / span 2 }
+  .config-refill-add:has([hidden]) button { grid-row:1 }
+}
+.config-trial-lineup { display:grid; grid-template-columns:minmax(max-content,1fr) minmax(0,420px); align-items:center; column-gap:8px; padding:2px 0 }
+.config-trial-lineup select { min-width:0; text-overflow:ellipsis }
+.config-fleet-lineup { display:grid; grid-template-columns:max-content minmax(0,300px) max-content; align-items:center; gap:8px; padding:2px 0 }
+.config-fleet-lineup select { min-width:0 }
+.config-crop-quantity { display:flex; align-items:center; gap:8px }
+.config-crop-quantity input { width:88px }
+.config-row[data-kind=discountRules] { row-gap:0 }
+.config-discount-count { color:var(--muted-foreground); font-size:12px; font-variant-numeric:tabular-nums }
+.config-discount-add { margin-inline-start:auto }
+.config-discount-add>span { font:1rem/1 system-ui }
+.config-discount-form { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:8px; padding:10px; margin-top:8px; border-radius:8px; background:var(--muted) }
+.config-discount-item-field { min-width:0 }
+.config-discount-item-field>strong { display:block; overflow-wrap:anywhere }
+.config-discount-limits { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+.config-discount-limit { display:grid; gap:5px; min-width:0; font-size:12px; line-height:1.4; color:var(--muted-foreground) }
+.config-discount-form input { width:100%; min-width:0; height:var(--compact-control-height); padding-block:0; color:var(--foreground); background:var(--background) }
+.config-discount-actions { display:flex; align-items:center; justify-content:flex-end; gap:var(--compact-control-gap) }
+.config-discount-picker { width:100%; min-width:0; background:var(--background); scroll-margin-block:calc(var(--header-h) + 64px) 8px }
+.config-discount-picker>summary { min-height:calc(var(--compact-control-height) - 2px); padding:4px 8px }
+.config-discount-rules .config-discount-save { color:var(--primary-foreground); background:var(--primary) }
+.config-discount-table { margin-top:8px }
+.config-discount-item { overflow-wrap:anywhere }
+.config-discount-condition { display:none; color:var(--muted-foreground); font-size:12px; line-height:1.5 }
+@container main (width > 46.5rem) {
+  .config-discount-form { grid-template-columns:minmax(10rem,1.4fr) minmax(14rem,1fr) auto; gap:5px 12px; padding:12px }
+  .config-discount-limits { grid-area:1 / 2 / span 2; row-gap:inherit }
+  .config-discount-limits,.config-discount-limit { grid-template-rows:subgrid; align-items:start }
+  .config-discount-limit { grid-row:span 2 }
+  .config-discount-item-field,.config-discount-form>.config-discount-actions { grid-row:2 }
+  .config-discount-item-field>strong { display:flex; align-items:center; min-height:var(--compact-control-height) }
+}
+@media (max-width:768px) { .config-discount-picker { scroll-margin-bottom:calc(68px + env(safe-area-inset-bottom)) } }
+.config-discount-picker-body { padding:8px }
+.config-discount-results { max-height:min(15rem,34dvh); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin }
+.config-discount-group-title { padding:10px 8px 4px; color:var(--muted-foreground); font-size:12px; font-weight:600 }
+.config-discount-option { display:flex; align-items:center; gap:8px; min-height:36px; padding:6px 8px; border-radius:4px; overflow-wrap:anywhere; cursor:pointer }
+.config-discount-option:hover,.config-discount-option[data-active] { background:var(--accent); color:var(--accent-foreground) }
+.config-discount-option[aria-selected=true]::after { content:'✓'; margin-inline-start:auto }
+.config-empty { padding:16px 24px; color:var(--muted-foreground) }
+.config-order-list>.config-empty { padding:10px 0 }
+
+.config-preview { margin-top:16px; padding:24px }
+.config-preview-head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap }
+.config-preview-head h3 { font-size:16px; font-weight:600 }
+.config-preview-head p { color:var(--muted-foreground); max-width:58ch }
+.config-ranking { min-width:0; max-width:100% }
+.config-ranking-summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-top:16px }
+.config-ranking-summary>div { display:grid; gap:4px; min-width:0 }
+.config-ranking-summary span { color:var(--muted-foreground); font-size:12px }
+.config-ranking-summary strong { font-size:15px; font-weight:500; overflow-wrap:anywhere }
+.config-ranking-scroll { width:100%; max-width:100%; overflow-x:auto; margin-top:16px; overscroll-behavior-x:contain; scrollbar-width:thin }
+.config-ranking-scroll table { width:100%; min-width:600px; border-collapse:collapse }
+.config-ranking-scroll th,.config-ranking-scroll td { padding:10px 12px; text-align:left; border-bottom:1px solid var(--border); white-space:nowrap }
+.config-ranking-scroll th { font-weight:500; color:var(--muted-foreground) }
+.config-ranking-scroll .config-ranking-number { text-align:right; font-variant-numeric:tabular-nums }
+.config-ranking-scroll tr.is-own { background:var(--muted) }
+.config-ranking-scroll td:nth-child(2) { max-width:320px; overflow:hidden; text-overflow:ellipsis }
+@media(max-width:600px) { .config-ranking-summary { grid-template-columns:repeat(2,minmax(0,1fr)) } }
+#config-usage:not(:empty) { margin-top:12px; line-height:1.6 }
+#config-usage .runtime-row { margin-top:6px }
+#config-preview-summary:not(:empty) { display:grid; gap:6px; margin-top:12px; font-size:14px }
+.preview-condition { margin:0; line-height:1.6; overflow-wrap:anywhere }
+.preview-notes { list-style:disc; padding-left:20px; max-height:20rem; overflow:auto; overflow-wrap:anywhere }
+.preview-history>summary,.preview-inspection>summary { width:fit-content; padding-block:4px }
+.preview-history[open]>summary,.preview-inspection[open]>summary { margin-bottom:8px }
+.config-preview-list { margin:8px 0 0; padding-left:20px }
+.config-preview-list li { padding:4px 0; overflow-wrap:anywhere }
+.config-preview-cost { display:block; color:var(--muted-foreground) }
+#config-preview-result details { margin-top:8px }
+#config-preview-result summary { width:fit-content }
+#config-preview-result details ul { padding-left:18px; max-height:360px; overflow:auto; scrollbar-width:thin }
+
+@media (max-width:768px) {
+  .config-toolbar { flex-wrap:wrap }
+  .config-actions { max-width:100%; flex-wrap:wrap }
+  .config-owner { flex:1 1 15rem }
+  .config-owner strong { font-size:14px }
+  .config-families { padding-inline:12px }
+  .config-sheet>.config-subtabs,#config-fields .config-subtabs { margin:10px 12px 0; max-width:calc(100% - 24px) }
+  .config-section { margin:0 12px; padding-block:10px }
+  .config-row { grid-template-columns:minmax(100px,44%) minmax(0,1fr); gap:6px 8px }
+  .config-children { margin-left:2px; padding-inline:8px }
+  .config-children .config-children { margin-left:2px; padding-right:0 }
+  .config-row.has-children { grid-template-columns:minmax(0,1fr) }
+  .config-row.has-children[data-kind=switch] { grid-template-columns:minmax(0,1fr) auto }
+  .config-row.has-children[data-kind=switch]>.config-control { gap:4px }
+  .config-row.is-wide,.config-row[data-kind=multi],.config-row[data-kind=names],.config-row[data-kind=players] { grid-template-columns:minmax(0,1fr) }
+  /* 数字与单位按内容占宽，下级参数也不必强制换到下一行。 */
+  .config-row[data-kind=number],.config-children .config-row[data-kind=number] { grid-template-columns:minmax(0,1fr) auto; column-gap:6px }
+  .config-row[data-kind=number]>.config-control { display:contents }
+  .config-row[data-kind=number] .config-field-error { grid-column:1 / -1; overflow-wrap:anywhere }
+  .config-number { grid-column:2; grid-row:1; gap:4px }
+  .config-number span { white-space:nowrap }
+  .config-number input { width:4rem; min-width:3.5rem; max-width:8rem; flex:0 1 auto; padding-inline:8px }
+  @supports (field-sizing:content) {
+    .config-number input { field-sizing:content; width:auto }
+  }
+  .config-preview { padding:12px }
+}
+@media (max-width:480px) {
+  .config-war-role { grid-template-columns:84px minmax(0,1fr) }
+  .config-war-role>.config-order-name { grid-column:1 / -1 }
+  .config-war-role>.config-disclosure { justify-self:end }
+  .config-children .config-row { grid-template-columns:minmax(0,1fr) }
+  .config-war-strategy .config-row[data-kind=choice] { grid-template-columns:minmax(0,1fr) }
+  .config-children .config-row[data-kind=switch] { grid-template-columns:minmax(0,1fr) auto }
+  .config-children .config-row.has-children[data-kind=switch] { grid-template-columns:minmax(0,1fr) }
+  .config-children .config-row.has-children[data-kind=switch]>.config-control { justify-self:stretch; justify-content:space-between }
+  .config-children .config-label-line { flex-wrap:nowrap; align-items:flex-start }
+  .config-order-row { grid-template-columns:22px minmax(0,1fr) }
+  .config-order-tools { grid-column:2; justify-content:flex-start }
+  .config-demand-row { grid-template-columns:30px 20px minmax(0,1fr) }
+  .config-demand-row .config-order-tools { grid-column:2 / -1 }
+}
+@media (pointer:coarse) {
+  .config-row { min-height:52px }
+}
+
+#config-history-dialog { width:min(480px,calc(100% - 24px)); max-height:85dvh; padding:14px; gap:10px; overflow:auto; border:1px solid var(--border); border-radius:14px; color:var(--foreground); background:var(--background) }
+#config-history-title { margin:0; font-size:18px; font-weight:700; overflow-wrap:anywhere }
+#config-history-status { margin:0; color:var(--muted-foreground); overflow-wrap:anywhere }
+#config-history-status:empty,#config-history-body:empty { display:none }
+#config-history-body,.history-differences { display:grid; gap:6px }
+.history-record,.history-change { padding:10px; border:1px solid var(--border); border-radius:8px; overflow-wrap:anywhere }
+.history-record { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; padding:8px 10px }
+.history-record-info { flex:1 1 140px; min-width:0 }
+.history-record-actions { display:flex; gap:6px; margin-left:auto }
+.history-record small,.history-change p { display:block; margin-top:4px; color:var(--muted-foreground) }
+.history-name { display:grid; gap:6px }
+.history-name input { padding:8px; border:1px solid var(--border); border-radius:6px }
+#config-history-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:6px }
+.history-action { min-height:32px; padding:4px 8px; border:1px solid var(--border); border-radius:7px }
+.history-action.primary { background:var(--primary); color:var(--primary-foreground) }
+.history-delete { color:var(--destructive) }
+#config-history-dialog[aria-busy=true] .history-action { opacity:.55; cursor:wait }
+.history-full { padding:8px 10px; border:1px solid var(--border); border-radius:8px }
+.history-full pre { max-height:36dvh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; margin-top:8px; font-size:12px }
