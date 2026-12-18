@@ -12,6 +12,7 @@ const macos = [
 const worldBoss = [
   'tools/selftest-world-boss-fleets.mjs',
   'tools/selftest-world-boss-lineups.mjs',
+  'tools/selftest-world-boss-repeat.mjs',
 ];
 
 const config = [
@@ -70,6 +71,8 @@ const lineups = [
   'tools/selftest-lineup-presets-http.mjs',
   'tools/selftest-lineup-editor-ui.mjs',
   'tools/selftest-lineup-lifecycle-http.mjs',
+  'tools/selftest-lineup-rotation.mjs',
+  'tools/selftest-lineup-rotation-http.mjs',
 ];
 
 const alipay = [
@@ -96,11 +99,15 @@ const core = [
   'tools/selftest-gather-controls.mjs',
   'tools/selftest-mail.mjs',
   'tools/selftest-activity-actions.mjs',
+  'tools/selftest-trade-open.mjs',
+  'tools/selftest-hub-gateway.mjs',
+  'tools/selftest-hub-instances.mjs',
   'tools/selftest-merchant-activity-ui.mjs',
   'tools/selftest-hero-raid-settings-http.mjs',
   'tools/selftest-merchant-settings-http.mjs',
   'tools/selftest-guild-ship-settings-http.mjs',
   'tools/selftest-activity-automation.mjs',
+  'tools/selftest-online-welfare.mjs',
   ...weeklyActivity,
   'tools/selftest-activity-catalog.mjs',
   'tools/selftest-activity-availability.mjs',
@@ -111,6 +118,7 @@ const core = [
   'tools/selftest-pirate-board.mjs',
   ...heroGrowth,
   'tools/selftest-daily-schedule.mjs',
+  'tools/selftest-activity-schedule.mjs',
   'tools/selftest-polling-completion.mjs',
   'tools/selftest-afk-upgrade.mjs',
   'tools/selftest-daily-card-rewards.mjs',
@@ -162,6 +170,7 @@ const progression = [
   'tools/selftest-museum-materials.mjs',
   'tools/selftest-pet-breeding.mjs',
   'tools/selftest-antique.mjs',
+  'tools/selftest-antique-recruit.mjs',
   'tools/selftest-progression-budgets.mjs',
   'tools/selftest-progress-automation.mjs',
   'tools/selftest-migration.mjs',
@@ -173,6 +182,7 @@ const progression = [
   'tools/selftest-factory-planning.mjs',
   'tools/selftest-factory-production.mjs',
   'tools/selftest-factory-schedule.mjs',
+  'tools/selftest-factory-auto.mjs',
   'tools/selftest-factory-loop.mjs',
   'tools/selftest-spend-settlement.mjs',
   'tools/selftest-progression-settlement.mjs',
@@ -181,6 +191,8 @@ const progression = [
   'tools/selftest-base-pet-evidence.mjs',
   'tools/selftest-base-status.mjs',
   'tools/selftest-manual-production-sync.mjs',
+  'tools/selftest-resident-http.mjs',
+  'tools/selftest-resident-orders.mjs',
 ];
 
 const production = [
@@ -220,6 +232,8 @@ const extra = [
   'tools/selftest-console-comments.mjs',
   'tools/selftest-eighteen-comments.mjs',
   'tools/selftest-extra-automation.mjs',
+  'tools/selftest-fishing.mjs',
+  'tools/selftest-fishing-upgrade.mjs',
   'tools/selftest-fleet-speed.mjs',
   'tools/selftest-fleet-speed-http.mjs',
   'tools/selftest-fleet-maintenance.mjs',
@@ -228,6 +242,8 @@ const extra = [
   'tools/selftest-guild-mutual.mjs',
   'tools/selftest-hero-recruit-rewards.mjs',
   'tools/selftest-league-collect.mjs',
+  'tools/selftest-arena-buy-ticket.mjs',
+  'tools/selftest-league-buy-ticket.mjs',
   'tools/selftest-campaign-report-rewards.mjs',
   'tools/selftest-missing-rewards.mjs',
   'tools/selftest-nine-comments.mjs',
@@ -303,6 +319,47 @@ const resourceFields = [
   'tools/selftest-resource-fields-http.mjs',
 ];
 
+// 家园工坊：全部为离线自测（假 client），不需要真实账号
+const homeland = [
+  'tools/selftest-homeland-chest.mjs',
+  'tools/selftest-homeland-generators.mjs',
+  'tools/selftest-homeland-locked.mjs',
+  'tools/selftest-homeland-manual.mjs',
+  'tools/selftest-homeland-orders.mjs',
+  'tools/selftest-homeland-warehouse.mjs',
+];
+
+const snowball = [
+  'tools/selftest-snowball.mjs',
+  'tools/selftest-snowball-lab.mjs',
+];
+
+// 参考站补齐：远征副本与英雄补给自动化（默认关闭）
+const extendedAutomation = [
+  'tools/selftest-expedition.mjs',
+  'tools/selftest-supply-automation.mjs',
+];
+
+// 攻略工具箱：本地计算器与 /tools 页面（离线自测）
+const guideTools = [
+  'tools/selftest-tools.mjs',
+  'tools/selftest-tools-extra.mjs',
+  'tools/selftest-supply-planner.mjs',
+  'tools/selftest-supply-http.mjs',
+];
+
+// 需要额外环境或本地数据的自检，不进默认 regression：
+// 真实账号登录、Windows 注册表、本地 CA、data/protocol-errors 抓包快照，
+// 以及两项待跟上当前协议的断言。想跑时用 npm run test:opt-in。
+const optIn = [
+  'tools/selftest-homeland.mjs',
+  'tools/selftest-registry.mjs',
+  'tools/selftest-mitm.mjs',
+  'tools/selftest-chat-decode.mjs',
+  'tools/selftest-farm-harvest.mjs',
+  'tools/selftest-describe.mjs',
+];
+
 const regression = [
   ...accounts,
   'tools/selftest-storage-transactions.mjs',
@@ -326,9 +383,17 @@ const regression = [
   ...extra,
   ...siliconOverview,
   ...resourceFields,
+  ...homeland,
+  ...snowball,
+  ...guideTools,
+  ...extendedAutomation,
 ];
 
 export const suites = {
+  homeland,
+  snowball,
+  'guide-tools': guideTools,
+  'extended-automation': extendedAutomation,
   accounts,
   macos,
   'world-boss': worldBoss,
@@ -346,6 +411,7 @@ export const suites = {
   'gift-library': giftLibrary,
   'world-city': worldCity,
   extra,
+  'opt-in': optIn,
   'silicon-overview': siliconOverview,
   'resource-fields': resourceFields,
   regression,

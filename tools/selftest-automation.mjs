@@ -3,19 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { EventEmitter } from 'node:events';
 import path from 'node:path';
-import { automationTasks, taskSettings } from '../src/automation.mjs';
-import { surveyDailies, runDailies } from '../src/dailies.mjs';
-import { runWorld } from '../src/world.mjs';
-import { runLoop } from '../src/loop.mjs';
-import { testFishing } from './selftest-fishing.mjs';
-import { testFishingUpgrade } from './selftest-fishing-upgrade.mjs';
-import { testAntiqueRecruit } from './selftest-antique-recruit.mjs';
-import { testActivitySchedule } from './selftest-activity-schedule.mjs';
-import { testResidentOrders } from './selftest-resident-orders.mjs';
-import { testResidentHttp } from './selftest-resident-http.mjs';
-import { rewardSchedule } from '../src/reward-schedule.mjs';
 
 // Never use the player's account store or open a game connection.
+// 项目模块必须等隔离目录写入环境后再加载，否则 accounts.mjs 会提前缓存真实 data/ 目录。
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-auto-test-'));
 process.env.CW_DATA_DIR = dir;
 process.env.CW_CONFIG_PACK = path.join(dir, 'config.json');
@@ -36,6 +26,17 @@ fs.writeFileSync(process.env.CW_CONFIG_PACK, JSON.stringify([
   [6, 'BuildingProduceCfg', { data: [{ itemId: '烤鱼', buildType: '食品厂', unlockLevel: 1, produceTime: 60 }] }],
   [7, 'GameParamCfg', { data: [{ paramName: '产品存量初始上限', paramValue: 50 }] }],
 ]));
+const { automationTasks, taskSettings } = await import('../src/automation.mjs');
+const { surveyDailies, runDailies } = await import('../src/dailies.mjs');
+const { runWorld } = await import('../src/world.mjs');
+const { runLoop } = await import('../src/loop.mjs');
+const { testFishing } = await import('./selftest-fishing.mjs');
+const { testFishingUpgrade } = await import('./selftest-fishing-upgrade.mjs');
+const { testAntiqueRecruit } = await import('./selftest-antique-recruit.mjs');
+const { testActivitySchedule } = await import('./selftest-activity-schedule.mjs');
+const { testResidentOrders } = await import('./selftest-resident-orders.mjs');
+const { testResidentHttp } = await import('./selftest-resident-http.mjs');
+const { rewardSchedule } = await import('../src/reward-schedule.mjs');
 const { saveStore, DATA_DIR } = await import('../src/accounts.mjs');
 assert.equal(DATA_DIR, dir);
 const { GameClient } = await import('../src/client.mjs');
@@ -73,11 +74,14 @@ async function api(id, route, payload) {
   return res.json();
 }
 try {
-  assert(automationTasks.every(task => task.initial === false), '所有新账号任务默认关闭');
-  assert(Object.values(taskSettings()).every(enabled => enabled === false));
-  assert(Object.values(taskSettings(null)).every(enabled => enabled === false));
-  assert.deepEqual(Object.entries(taskSettings({ mail: true, collect: false, build: 'true' }))
-    .filter(([, enabled]) => enabled).map(([key]) => key), ['mail'], '只保留用户明确开启的任务');
+  // 家园三项与在线福利是默认勾选的低风险动作；其余任务默认关闭。
+  const defaultOn = ['homelandChest', 'homelandOrder', 'homelandStamina', 'onlineWelfare'];
+  assert(automationTasks.filter(task => !defaultOn.includes(task.key)).every(task => task.initial === false), '除默认低风险动作外，新账号任务默认关闭');
+  const enabledKeys = settings => Object.entries(settings).filter(([, enabled]) => enabled).map(([key]) => key).sort();
+  assert.deepEqual(enabledKeys(taskSettings()), defaultOn);
+  assert.deepEqual(enabledKeys(taskSettings(null)), defaultOn);
+  assert.deepEqual(enabledKeys(taskSettings({ mail: true, collect: false, build: 'true' })), [...defaultOn, 'mail'].sort(),
+    '只保留默认低风险动作与用户明确开启的任务');
   await open();
   assert.equal((await api('a', '')).running, true);
   assert.equal(finishedLogins, logins);

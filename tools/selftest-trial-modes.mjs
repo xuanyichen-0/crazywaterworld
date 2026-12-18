@@ -2,12 +2,13 @@ import os from 'node:os';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { defaultSettings, validateSettings, importAutomationSettings, loadAutomationSettings, createUsageLedger, saveAutomationSettings } from '../src/automation-settings.mjs';
-import { readTrialSweeps, executeTrialSweep, runExtraTrialSweeps } from '../src/trial-sweeps.mjs';
-import { trialModesFixture } from './fixtures/trial-modes.mjs';
-import { runLoop } from '../src/loop.mjs';
-import { rewardSchedule } from '../src/reward-schedule.mjs';
 const parent=path.join(os.tmpdir(),'cw-trial-modes-tests');fs.mkdirSync(parent,{recursive:true});const dir=fs.mkdtempSync(path.join(parent,'run-'));process.env.CW_DATA_DIR=dir;
+// 项目模块必须等隔离目录写入环境后再加载，否则 accounts.mjs 会缓存真实 data/ 目录。
+const { defaultSettings, validateSettings, importAutomationSettings, loadAutomationSettings, createUsageLedger, saveAutomationSettings } = await import('../src/automation-settings.mjs');
+const { readTrialSweeps, executeTrialSweep, runExtraTrialSweeps } = await import('../src/trial-sweeps.mjs');
+const { trialModesFixture } = await import('./fixtures/trial-modes.mjs');
+const { runLoop } = await import('../src/loop.mjs');
+const { rewardSchedule } = await import('../src/reward-schedule.mjs');
 const results=[];let n=0;const ledger=()=>createUsageLedger('qa',{file:path.join(dir,'ledger-'+n+++'.json')});
 const read=(f,l=ledger(),id=1)=>readTrialSweeps(f.client,f.protocol,f.config,f.player,f.settings,id,{channel:f.channel,usage:l.snapshot(),records:l.keyRecords(),pendingDiamonds:l.pendingCounters().diamonds??0});
 const run=(f,l,mode='paid',options={})=>executeTrialSweep(f.client,f.protocol,f.config,f.player,1,mode,{getSettings:()=>f.settings,ledger:l,channel:f.channel,...options});

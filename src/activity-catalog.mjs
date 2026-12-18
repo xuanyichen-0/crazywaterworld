@@ -10,15 +10,17 @@ export function activityTimestamp(value) {
 }
 
 export function activityLifecycle(row, now) {
+  if (row.kind === 'permanent') return 'active';
   const start = activityTimestamp(row.startTime), end = activityTimestamp(row.endTime);
   if (start && end && end <= start) return 'unknown';
   if (end && now >= end) return 'ended';
-  if (!start || !end || end <= start) return 'unknown';
+  if (!start || !end) return 'unknown';
   return now < start ? 'upcoming' : 'active';
 }
 
 export function catalogEntry(row, now) {
   const startTime = activityTimestamp(row.startTime), endTime = activityTimestamp(row.endTime);
+  if (row.kind === 'permanent') return { ...row, startTime: null, endTime: null, instanceId: createHash('sha256').update(JSON.stringify([row.id, null, null])).digest('hex').slice(0, 24), lifecycle: 'active', observed: true };
   const instanceId = createHash('sha256').update(JSON.stringify([row.id, startTime, startTime ? null : endTime])).digest('hex').slice(0, 24);
   return { ...row, startTime, endTime, instanceId, lifecycle: activityLifecycle({ startTime, endTime }, now), observed: true };
 }
@@ -75,7 +77,7 @@ export function rememberActivityCatalog(account, activities, now) {
 
 // This display cache contains only server-published activity windows. It never
 // supplies the live festival/weekly data used to authorize game operations.
-export const activityCatalogPushNames = new Set(['SCAllActivity', 'SCHeroRaidOpen', 'SCGuildShipActivity', 'SCNewbieActivityUpdate',
+export const activityCatalogPushNames = new Set(['SCAllActivity', 'SCTradeOpen', 'SCHeroRaidOpen', 'SCGuildShipActivity', 'SCNewbieActivityUpdate',
   'WeekInfoResponse', 'SCMagicOceanActivity']);
 
 export function rememberActivityPush(client, name, body) {

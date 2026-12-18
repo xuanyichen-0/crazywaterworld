@@ -102,6 +102,8 @@ export function nativePreferenceEnabled(settings, key) {
     arena: () => settings.loop.dailies && settings.dailies.enabled,
     pirate: () => settings.pirate?.enabled && settings.schedule.pirate,
     shop: () => settings.schedule.shop,
+    'snowball.enabled': () => settings.snowball?.enabled === true,
+    snowballPlay: () => settings.snowball?.enabled === true,
   };
   if (map[key]) return !!map[key]();
   return worldPreferenceEnabled(settings, key);
@@ -196,7 +198,13 @@ function isDiscountShopPurchase(step) {
   return step?.scope === 'discountShop' && step.kind === 'shopPurchase' && step.request === 'DiscountShopBuyRequest';
 }
 
+// 竞技场补买挑战券：动作由 evaluateArena 生成并带 arenaBuyTicket 标记。
+// 这个开关本身就是用户对这笔花费的授权（每张 50 钻、每日最多 N 张），
+// 所以不受「允许自动花钻石」总开关约束，但仍校验钻石余额与保留量。
+const isArenaTicketPurchase = step => step?.request === 'CommonBuyGoodsRequest' && step?.arenaBuyTicket === true;
+
 function automaticDiamondsAllowed(settings, step) {
+  if (isArenaTicketPurchase(step)) return settings.schedule?.arena === true && settings.arena?.buyTicket === true;
   if (step?.scope === 'discountShop') {
     return settings.schedule?.shop === true && isDiscountShopPurchase(step);
   }
@@ -208,6 +216,7 @@ export function usageLimits(settings) {
     diamonds: settings.resources.allowDiamonds ? settings.resources.diamondDailyLimit : 0,
     ...(settings.resident.dailyCap > 0 ? { residentOrders: settings.resident.dailyCap } : {}),
     ...(settings.cargo.dailyLoadLimit > 0 ? { cargoLoads: settings.cargo.dailyLoadLimit } : {}),
+    arenaTicketBuys: settings.arena.buyTicketLimit,
     museumGuides: settings.museum.dailyGuideLimit,
     goldPaidTimes: settings.gold.times,
   };
@@ -234,7 +243,8 @@ export function actionCounters(step) {
   const result = { ...step.counters };
   const diamonds = actionCosts(step).get('RUBY') ?? 0;
   if (diamonds) {
-    if (isManualShopSpend(step) || isDiscountShopPurchase(step)) {
+    if (isArenaTicketPurchase(step)) result.arenaTicketDiamonds = diamonds;
+    else if (isManualShopSpend(step) || isDiscountShopPurchase(step)) {
       delete result.diamonds;
       const counter = step.scope === 'manual' ? 'manualShopDiamonds' : 'discountShopDiamonds';
       result[counter] = diamonds;

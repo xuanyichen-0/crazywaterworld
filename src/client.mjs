@@ -90,6 +90,8 @@ export class GameClient extends EventEmitter {
     this.readGate = null;
     this.readTail = null;
     this.recentFrames = [];
+    // 记录已经告警过的未知消息名，避免同一类消息反复写诊断快照。
+    this.unknownMessages = new Set();
   }
 
   get connected() {
@@ -397,12 +399,49 @@ export class GameClient extends EventEmitter {
     } catch { /* Capturing an error must not prevent disconnect or rejection. */ }
   }
 
+  // 服务器新增了协议里没有的消息类型时，只跳过这一帧，不要拿整条连接陪葬。
+  skipUnknownMessage(data, error) {
+    // 两种可恢复情况：协议包里根本没有这个消息；或者有定义但字段对不上
+    // （游戏更新后常见，表现为 index out of range / start offset 越界）。
+    // 两种情况都只丢这一帧的内容，不能让它拖垮整条连接。
+    const unknownType = /^Unknown message type: [A-Za-z0-9_]+$/.test(error.message);
+    const malformed = /^(index out of range|start offset|invalid wire type|CodedInputStream)/.test(error.message);
+    if (!unknownType && !malformed) return false;
+    const header = inspectGameFrame(data);
+    if (!header) return false;
+    if (!this.unknownMessages.has(header.name)) {
+      this.unknownMessages.add(header.name);
+      this.diagnoseDecodeError(data, error, 'message');
+    }
+    this.lastResponseAt = Date.now();
+    // 重复/跳号交给 handleSeqNo 自己处理，它会返回 false 表示已经接管。
+    if (!this.handleSeqNo(header.seq, header.name)) return true;
+    this.emit('warn', `当前协议无法解析 ${header.name}（序号 ${header.seq}），已跳过内容，连接保持`);
+    // 有请求正等这条回包时给个空结果，免得它干等到超时。
+    this.resolvePending(header.name, {});
+    return true;
+  }
+
+  resolvePending(name, body) {
+    const index = this.pending.findIndex((item) =>
+      Array.isArray(item.responseName) ? item.responseName.includes(name) : item.responseName === name);
+    if (index < 0) return false;
+    const [entry] = this.pending.splice(index, 1);
+    clearTimeout(entry.timer);
+    entry.resolve(body);
+    return true;
+  }
+
   onMessage(data) {
     this.rememberFrame('in', data);
     let decoded;
     try {
       decoded = this.codec.decode(data);
     } catch (error) {
+      // 服务端会推客户端协议包还没导出的消息（典型如 FarmHarvestResponse）。
+      // 一条未知消息不代表连接坏了：跳过内容但要推进序号，否则下一帧会被判成
+      // gap 反复 NACK，最终还是断线。只有真的解不动的帧才升级为连接失败。
+      if (this.skipUnknownMessage(data, error)) return;
       this.diagnoseDecodeError(data, error, 'message');
       this.failConnection(`服务器消息解码失败：${error.message}`, 'protocol');
       return;
@@ -435,13 +474,7 @@ export class GameClient extends EventEmitter {
       return;
     }
     // 部分领奖请求的回包可能是 GotRewardResponse 或 OkResponse，调用方会传回包名数组。
-    const index = this.pending.findIndex((item) =>
-      Array.isArray(item.responseName) ? item.responseName.includes(name) : item.responseName === name);
-    if (index >= 0) {
-      const [entry] = this.pending.splice(index, 1);
-      clearTimeout(entry.timer);
-      entry.resolve(body);
-    }
+    this.resolvePending(name, body);
   }
 
   handleSeqNo(seq, name) {

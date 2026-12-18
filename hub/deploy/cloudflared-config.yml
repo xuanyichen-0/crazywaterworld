@@ -1,0 +1,32 @@
+# Cloudflare Tunnel 配置：不需要公网 IP，不需要开端口，自带 HTTPS
+# 用法：
+#   1. cloudflared tunnel login
+#   2. cloudflared tunnel create cw
+#   3. 把下面的 TUNNEL_ID 换成上一步输出的 id，域名换成你自己的
+#   4. cloudflared tunnel route dns cw cw.example.com
+#   5. sudo cloudflared --config /etc/cloudflared/config.yml service install
+#      sudo systemctl enable --now cloudflared
+
+# 重要：隧道建好后必须去 Cloudflare 控制面板加一条缓存规则：
+#   域名 → Caching → Cache Rules → 条件 http.request.uri.path contains "/api/events"
+#   → Cache eligibility: Bypass cache
+# 不加这条，SSE 会被 CDN 缓冲，控制台能打开但状态不刷新。详见 DEPLOY.md 第 6 步。
+
+tunnel: TUNNEL_ID
+credentials-file: /etc/cloudflared/TUNNEL_ID.json
+
+# 隧道本身的日志
+loglevel: info
+logfile: /var/log/cloudflared.log
+
+ingress:
+  - hostname: cw.example.com
+    service: http://127.0.0.1:8080
+    originRequest:
+      connectTimeout: 30s
+      # 关键：不能开启分块编码缓冲，否则 SSE 会被攒包
+      disableChunkedEncoding: false
+      # 上游是长连接挂机服务，超时放宽
+      tcpKeepAlive: 30s
+  # 兜底：未匹配的域名一律 404
+  - service: http_status:404

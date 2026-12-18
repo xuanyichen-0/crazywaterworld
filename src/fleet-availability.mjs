@@ -4,6 +4,19 @@ import { isFleetReserved, registerFleetReservations } from './fleet-reservations
 const migrationOwner = 'dispatch-ledger';
 export const isMiningSilicon = fleet => fleet?.state === 5 && !!fleet.chipWar && fleet.curGridIdx > 0;
 export const fleetStateName = fleet => ({ 1: fleet.curGridIdx > 0 ? '驻守在外' : '空闲', 2: '行军中', 3: '战斗中', 4: '维修中', 5: '排队中' })[fleet.state] || '未知';
+// MyFleetsResponse 里的 autoFight.isOn 是游戏内的「自动战斗/自动委任偏好开关」，
+// 不是舰队的占位状态：实测空闲舰队同样返回 isOn=true（2026-11-27）。
+// 把它当成忙碌判据会让三支空闲舰队永远无法换阵、永远不能派遣。
+const zeroUid = value => value == null || value === 0 || value === '0'
+  || typeof value === 'object' && (value.low ?? 0) === 0 && (value.high ?? 0) === 0;
+export const fleetOccupied = fleet => Boolean(fleet) && (fleet.state !== 1
+  || (fleet.curGridIdx ?? 0) > 0 || !zeroUid(fleet.treasureLootUid)
+  || Boolean(fleet.chipWar?.rewardTs) || Boolean(fleet.repairing));
+export const fleetOccupiedReason = fleet => !fleet ? '' : fleet.state !== 1 ? '舰队当前状态：' + fleetStateName(fleet)
+  : (fleet.curGridIdx ?? 0) > 0 ? '舰队正在驻守地块 ' + fleet.curGridIdx
+  : !zeroUid(fleet.treasureLootUid) ? '舰队正在打捞货轮宝藏'
+  : fleet.chipWar?.rewardTs ? '舰队硅矿任务待领奖'
+  : fleet.repairing ? '舰队维修中' : '';
 // 两代调度器共享舰队占用证据；桥接谓词忽略自身，避免递归检查。
 export function bridgeFleetReservations(client, getSettings, ledger, worldId) {
  const contains = id => Boolean(fleetRecordReason(ledger?.keyRecords() ?? {}, id, worldId) ||
@@ -17,7 +30,7 @@ export function bridgeFleetReservations(client, getSettings, ledger, worldId) {
  registerFleetReservations(client, migrationOwner, contains, hasAny);
 }
 const recordNotes={
- radarSend:'情报派遣待核对', pirateFirst:'首杀战果待确认', worldBoss:'世界Boss首战待核对',
+ radarSend:'情报派遣待核对', pirateFirst:'首杀战果待确认', worldBoss:'世界Boss出征待核对',
  cityDispatch:'城战派遣待核对', citySlot:'城战派遣待核对', cityRepair:'维修待核对',
  treasureDispatch:'货轮派遣待核对', treasureRepair:'维修待核对', treasureSpeed:'货轮加速待核对',
  siliconDispatch:'硅矿派遣待核对', siliconRepair:'硅矿维修待核对', siliconRetreat:'硅矿撤回待核对',
@@ -29,7 +42,7 @@ function recordReason(key,r){
   if(r.details.kind==='pirateFirst'&&r.details.active===false)return '';
   if(r.details.kind==='worldBoss'&&r.details.active===false)return '';
   if(!r.confirmed)return '舰队有结果待确认的任务';
-  if(r.details.kind==='worldBoss'&&r.details.active!==false)return '舰队的世界Boss首战尚未结束';
+  if(r.details.kind==='worldBoss'&&r.details.active!==false)return '舰队的世界Boss出征尚未结束';
   if(r.details.kind==='siliconDispatch'&&r.details.active!==false)return '舰队的硅矿任务尚未结束';
   if(r.details.kind==='resourceFieldDispatch'&&r.details.active!==false)return '舰队的资源田占领尚未结束';
   if(['siliconRepair','siliconRetreat','siliconSpeed'].includes(r.details.kind)&&r.details.active!==false)return '舰队的硅矿操作尚未结束';
@@ -53,7 +66,7 @@ export function fleetRecordReason(records,buildingId,worldId){
 
 // 同一连接共享城战时段预留和正在启动的手动首杀；不抢占在途任务。
 const dispatchStates = new WeakMap();
-export const dispatchLabels={maintenance:'战后维修',cityWar:'城战接续',pirateHunt:'海盗首杀',worldBoss:'世界Boss首战',follow:'巨轮跟随',treasure:'巨轮普通参战',radar:'联盟情报',silicon:'硅矿采集',resourceFields:'资源田占领'};
+export const dispatchLabels={maintenance:'战后维修',cityWar:'城战接续',pirateHunt:'海盗首杀',worldBoss:'世界Boss出征',follow:'巨轮跟随',treasure:'巨轮普通参战',radar:'联盟情报',silicon:'硅矿采集',resourceFields:'资源田占领'};
 export function reconcileBossFleets(ledger,fleets,worldId){
  if(!Array.isArray(fleets))return;
  if(!worldId){
@@ -105,7 +118,7 @@ export function dispatchReservationReason(client,settings,task,id,{ignoreOwners=
   if(owner==='cityWar'&&!cityWarReservationEnabled(settings,id))continue;
   if(owner===task || record.until<=Date.now() || !record.ids.includes(id))continue;
   if(owner==='cityWar')return cityWarReservationNote(record.notes[id]);
-  if(owner==='maintenance' || order.indexOf(owner)<(order.includes(task)?order.indexOf(task):order.length))return '舰队预留给'+({maintenance:'战后维修',pirateHunt:'正在运行的首杀',treasure:'巨轮普通参战',follow:'巨轮跟随',worldBoss:'世界Boss首战',radar:'联盟情报',silicon:'硅矿采集',resourceFields:'资源田占领'}[owner]);
+  if(owner==='maintenance' || order.indexOf(owner)<(order.includes(task)?order.indexOf(task):order.length))return '舰队预留给'+({maintenance:'战后维修',pirateHunt:'正在运行的首杀',treasure:'巨轮普通参战',follow:'巨轮跟随',worldBoss:'世界Boss出征',radar:'联盟情报',silicon:'硅矿采集',resourceFields:'资源田占领'}[owner]);
  }
  return '';
 }

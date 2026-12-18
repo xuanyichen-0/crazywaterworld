@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { toNumber } from './client.mjs';
 import { isFleetReserved } from './fleet-reservations.mjs';
+import { fleetOccupied, fleetOccupiedReason } from './fleet-availability.mjs';
 import { uidText, wireUid } from './hero-equipment.mjs';
 import { describeLineupHeroes, describePets, formationSignature as fullSignature, getLineupCatalog, normalizeFormation, readLineupEditor, validateEditorFormation } from './saved-lineups.mjs';
 import { tournamentRunning } from './tournament-state.mjs';
@@ -209,12 +210,16 @@ async function fleetTargets(client, config, player) {
       if (other === dock) continue;
       for (const p of other.fleet?.formation?.heroPositions ?? []) blocked.set(p.heroId, '在' + nameOf(other));
     }
-    const busy = fleet && (fleet.state !== 1 || fleet.curGridIdx > 0 || fleet.autoFight?.isOn || uidText(fleet.treasureLootUid) || fleet.chipWar?.rewardTs);
+    // autoFight.isOn 只是自动战斗偏好开关，空闲舰队也会是 true，不能当作忙碌判据。
+    const busy = fleetOccupied(fleet);
     const title = nameOf(dock);
     return {
       key: 'fleet:' + dock.buildingId, mode: 'fleet', title, later: index > 0, blocked,
       current: dock.fleet?.formation,
-      reason: busy ? '舰队正在执行其他任务，返航后才能换阵' : isFleetReserved(client, dock.buildingId) ? '舰队的上次派遣结果未确认，暂不换阵' : '',
+      // 把真实占用原因写进备注：游戏更新后若 state 枚举变化，这里会显示「未知」，
+      // 一眼能区分「舰队真的在外」和「协议对不上导致的误判」。
+      reason: busy ? fleetOccupiedReason(fleet) + '，返航后才能换阵'
+        : isFleetReserved(client, dock.buildingId) ? '舰队的上次派遣结果未确认，暂不换阵' : '',
       async save(next, beforeSend) {
         await client.sendWatch('FleetSaveFormationRequest', { buildingId: dock.buildingId, formation: next }, { beforeSend });
         const after = (await client.request('OnWaterRequest', {}, 'OnWaterResponse')).building?.find(b => b.buildingId === dock.buildingId);

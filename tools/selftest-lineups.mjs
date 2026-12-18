@@ -170,8 +170,8 @@ function fixture(overrides = {}) {
 
   const busy = fixture({ fleets: [{ buildingId: '1远征船', state: 3 }, { buildingId: '2远征船', state: 1 }] });
   const target = busy.target('fleet:1远征船', await readLineups(busy, config, player));
-  assert.match(target.reason, /其他任务/);
-  await assert.rejects(applyLineup(busy, config, player, { targetKey: target.key, previewKey: target.recommended[0].previewKey }), /其他任务/);
+  assert.match(target.reason, /返航后才能换阵/);
+  await assert.rejects(applyLineup(busy, config, player, { targetKey: target.key, previewKey: target.recommended[0].previewKey }), /返航后才能换阵/);
   assert.equal(busy.writes.length, 0);
 
   const ignored = fixture();
@@ -289,7 +289,7 @@ function fixture(overrides = {}) {
   f.tournament.nextMatchTime -= 3600;
   await reject(payload('tournament:' + teamUid), /截止/);
   f.fleets[0].state = 3;
-  await reject(payload('fleet:1远征船'), /其他任务/);
+  await reject(payload('fleet:1远征船'), /返航后才能换阵/);
   await assert.rejects(applyGameLineup(f, config, player, payload('league:2'), () => false), /暂停/);
   assert.equal(f.writes.length, count);
   f.staleSave = true;

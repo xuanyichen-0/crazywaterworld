@@ -3,9 +3,9 @@ const configEditor = { owner: null, data: null, draft: null, baseline: null, rec
 // 排行是独立的只读视图，不参与配置草稿、版本和自动保存。
 const configWeeklyRanking = { owner: null, serial: 0, data: null, error: '', pending: null, at: 0 };
 bindConsoleObject('configuration', configEditor, ['owner', 'data', 'draft', 'baseline', 'category', 'busy', 'loading', 'saving', 'saveError', 'saveRetries', 'selectedGroups', 'errors', 'playerData', 'playerError', 'previewSummary']);
-const configCategories = { base: '基地', world: '世界', heroes: '英雄', antique: '藏品', equipment: '装备', daily: '日常' };
+const configCategories = { base: '基地', world: '世界', play: '玩法', heroes: '英雄', antique: '藏品', equipment: '装备', homeland: '家园', activity: '活动', daily: '日常' };
 const activityOwnedSettings = new Set(['weekOrder.enabled', 'schedule.weekOrderSubmit', 'weekOrder.allowDiamonds', 'schedule.weekOrderFinal',
-  'schedule.beautyVotes', 'schedule.beautyGift',
+  'schedule.beautyVotes', 'schedule.beautyGift', 'schedule.snowballPlay',
   'heroRaid.enabled', 'heroRaid.challenge', 'heroRaid.retryTimes', 'heroRaid.orders', 'heroRaid.lottery', 'heroRaid.rewards']);
 const baseFamilies = [
   { id: 'construction', title: '建筑', groups: ['building'] },
@@ -152,7 +152,7 @@ const weeklyActivityFields = [
   }),
 ];
 const configGroups = [
-  {id:'weekly-activities',title:'军备竞赛',category:'daily',fields:weeklyActivityFields},
+  {id:'weekly-activities',title:'军备竞赛',category:'activity',fields:weeklyActivityFields},
   {id:'alliance',title:'联盟 · 募兵与互助',category:'world',fields:[
     configField('alliance.enabled','联盟自动化总开关','switch',{help:'开启后接管联盟募兵、互助和福利任务；关闭保留本组细项并停止全部自动互助。旧版独立互助开关已停用，不会在关闭本组后恢复执行。'}),
     configField('alliance.recruit','自动在联盟城市募兵'),
@@ -234,15 +234,17 @@ const configGroups = [
         })].map(field=>({...field,fleetIndex:i,fleetGroup:'silicon'}));
     }),
   ]},
-  {id:'league',title:'积分赛',category:'daily',fields:[
+  {id:'league',title:'积分赛',category:'play',fields:[
     configField('schedule.leagueChallenge','积分赛每日挑战','switch',{help:'使用已有编队和挑战券，每轮最多挑战一次，达到每日战斗次数后停止。'}),
     configField('league.maxPowerRatio','对手战力上限（相对己方）','number',{unit:'%',help:'填 70 表示仅挑战总战力不超过本人积分赛战力 70% 的对手。0 表示不限。'}),
     configField('league.dailyBattleLimit','每日战斗次数','number',{unit:'次',help:'每场用 1 张券。填 0 暂停战斗并留券，领奖仍按各自开关执行。'}),
+    configField('league.buyTicket','挑战券不足时自动购买','switch',{help:'跨服积分赛每场消耗 1 张挑战券（每 2 小时恢复 1 张）。券不足且还要继续打时，用钻石买 1 张（50 钻/张，价格取自 LeagueBuyPointCfg），最多买到「每日自动购买上限」。竞技场（排位赛）的挑战券服务端没有购买接口，本开关不作用于它。'}),
+    configField('league.buyTicketLimit','每日自动购买上限','number',{parent:'league.buyTicket',unit:'张',help:'填 0 表示不自动买。建议不超过每天还要打的场次，避免囤券。'}),
     configField('league.claimTask','领取积分赛每日任务奖励','switch',{help:'任务达标后领取，需开启「每日任务与奖励」总开关。'}),
     configField('schedule.leagueCollect','领取累计收集奖励'),
     configField('schedule.leaguePassRewards','领取已达标战令奖励'),
   ]},
-  {id:'arena',title:'竞技场',category:'daily',fields:[
+  {id:'arena',title:'竞技场',category:'play',fields:[
     configField('schedule.arena','竞技场挂机','switch',{help:'需开启「日常行动」和「每日任务与奖励」。两项都开启时优先挑战高排名对手。每场消耗 1 张券，缺券时等回券，完成设定次数后结束当天竞技场。'}),
     configField('arena.challengeHigher','挑战排名高于自己的对手','switch',{editChildrenWhenOff:true}),
     configField('arena.challengeLimit','每日挑战次数','number',{parent:'arena.challengeHigher',unit:'次',help:'填 0 暂停挑战高排名对手。'}),
@@ -251,6 +253,8 @@ const configGroups = [
     configField('arena.fallbackWeakest','超出上限时挑战战力最低的对手','switch',{parent:'arena.challengeHigher',help:'所有可挑战的高排名对手都超过战力上限时，选择其中战力最低的一位，计入每日挑战次数。'}),
     configField('arena.sweepLower','扫荡排名低于自己的对手','switch',{editChildrenWhenOff:true}),
     configField('arena.sweepLimit','每日扫荡次数','number',{parent:'arena.sweepLower',unit:'次',help:'填 0 暂停扫荡低排名对手。'}),
+    configField('arena.buyTicket','挑战券不足时自动购买','switch',{editChildrenWhenOff:true,help:'挑战券为 0 时自动买 1 张再继续（50 钻/张，直接花钻石）。开关本身即授权这笔花费，受「每日自动购买上限」和钻石余额（不低于保留量）限制。'}),
+    configField('arena.buyTicketLimit','每日自动购买上限','number',{parent:'arena.buyTicket',unit:'张',help:'默认 3 张，填 0 不自动购买。'}),
     configField('arena.claimTask','领取竞技场每日任务奖励','switch',{help:'任务达标后领取，需开启「每日任务与奖励」总开关。'}),
   ]},
   {id:'daily-actions',title:'日常行动',category:'daily',fields:[]},
@@ -268,7 +272,7 @@ const configGroups = [
     configField('schedule.adSpeedUpBuilding','建筑升级广告加速','switch',{help:'每天3次，与博物馆展柜共用次数，每次30分钟，只加速施工中的建筑。遵守建筑禁用名单。尚未经真实账号验证，回读确认不到次数变化时不重复提交。无免广告权益时按设置的等待时间领取。'}),
     configField('schedule.adSpeedUpMuseum','博物馆展柜广告加速','switch',{help:'与建筑升级共用每天3次，优先剩余时间更长的目标，到期后自动提交展柜完工。尚未经真实账号验证，回读确认不到次数变化时不重复提交。无免广告权益时按设置的等待时间领取。'}),
   ]},
-  {id:'river-series',title:'限时 · 联动系列',category:'daily',fields:[
+  {id:'river-series',title:'限时 · 联动系列',category:'activity',fields:[
     configField('schedule.riverScore','走江踏浪 · 积分奖励'),configField('schedule.riverPass','走江踏浪 · 走江战令'),
     configField('schedule.riverHelp','走江助力 · 免费和广告礼包','switch',{help:'广告档要求当前渠道支持，无免广告权益时按“广告奖励”中的等待时间领取。'}),
     configField('schedule.festivalSign','酆都诡事 · 每日签到'),configField('schedule.festivalFreeGift','酆都诡事 · 免费特惠'),
@@ -278,6 +282,20 @@ const configGroups = [
     configField('schedule.compassSpin','龙王罗盘 · 自动抽取'),
     configField('eventActions.compassThreshold','铜钱达到多少开始抽取','number',{ parent: 'schedule.compassSpin',unit:'枚',help:'每轮先核对活动、道具单价与库存，默认10枚。'}),
     configField('eventActions.compassDrawCount','每批最多抽取','choice',{ parent: 'schedule.compassSpin',numeric:true,options:[[1,'1次'],[5,'5次'],[10,'10次'],[50,'50次']],help:'按实际铜钱和游戏支持的批次选择，每轮最多一批。'}),
+  ]},
+  {id:'snowball',title:'走江踏浪',category:'activity',fields:[
+    configField('snowball.autoStart','没有棋局时自动开局','switch',{when:d=>d.snowball?.enabled,help:'默认关闭。开启后，挂机发现没有进行中的棋局且体力足够时自动开新局，消耗打雪仗体力并按倍率计算积分。'}),
+    configField('snowball.multiplier','开局倍率','number',{parent:'snowball.autoStart',unit:'倍',min:1,max:10,when:d=>d.snowball?.enabled&&d.snowball.autoStart,help:'每次开局消耗的打雪仗体力数量，积分按倍率放大，可设 1–10。'}),
+    configField('snowball.useIce','允许使用冰冻符','switch',{when:d=>d.snowball?.enabled,help:'每局最多 5 张、每回合 1 张；关闭后求解器不安排冰冻。'}),
+    configField('snowball.useFire','允许使用火焰符','switch',{when:d=>d.snowball?.enabled,help:'每局最多 5 张，清整列怪物。关闭后求解器不安排火焰。'}),
+    configField('snowball.keepStamina','保留体力','number',{unit:'点',when:d=>d.snowball?.enabled,help:'0 表示用到没有体力为止；大于 0 时体力降到该值即停手，自动开局也会跳过。'}),
+    configField('snowball.width','搜索宽度','choice',{when:d=>d.snowball?.enabled,options:[['350','快速'],['2200','标准'],['9500','深入']],help:'束搜索宽度：越宽越可能找到制胜路线，但单步计算更慢。'}),
+    configField('snowball.maxSteps','单次执行步数上限','number',{unit:'步',when:d=>d.snowball?.enabled,help:'防止异常局面无限落子；到顶停止，下一轮继续。'}),
+    configField('snowball.claimTiers','自动求解后立即领积分档奖励','switch',{when:d=>d.snowball?.enabled,help:'在自动处理盘面时领取已达成的积分档。'}),
+    configField('snowball.buyStamina','钻石购买能量饮料','switch',{when:d=>d.snowball?.enabled,help:'体力不足时用钻石补充本步所需饮料，仍受基础钻石保留量与每日钻石用量限制，并遵守下方每日购买上限。'}),
+    configField('snowball.buyDailyLimit','每日购买上限','number',{parent:'snowball.buyStamina',unit:'个',when:d=>d.snowball?.enabled,help:'0 表示不购买。按游戏当日已购买数量计数（含手动购买），同时受游戏每日上限（50 个）约束。'}),
+    configField('snowball.useItemStrategy','符咒使用策略','choice',{when:d=>d.snowball?.enabled&&(d.snowball?.useIce||d.snowball?.useFire),options:[['always','始终按求解器方案使用'],['efficient','高收益时才用（每瓶得分 >20）']],help:'「高收益时才用」仅在损耗饮料后平均每瓶得分严格大于 20 时使用符咒，避免低效对局浪费冰/火符；等于 20 也不使用。'}),
+    configField('snowball.stopBeforeFailure','失败前自动停止','switch',{when:d=>d.snowball?.enabled,help:'当下一步将导致失败且没有可用续命操作时暂停，等待玩家判断。暂停期间不购买饮料或推进回合；玩家改动棋局或关闭开关后重新判断。'}),
   ]},
   { id: 'building', title: '建筑', category: 'base', fields: [
     configField('building.enabled', '总开关'), configField('building.collect', '自动领取产出'), configField('building.build', '自动建造'),
@@ -392,7 +410,7 @@ const configGroups = [
     configField('museum.dailyGuideLimit', '每日指南上限', 'number', { parent: 'museum.useGuide', unit: '本', help: '每本缩短 30 分钟，填 0 表示不使用；保存配置或重启不会清零当日记录。' }),
   ] },
   { id: 'resources', title: '加速与钻石', category: 'base', fields: [
-    configField('resources.keepAccelerators', '保留加速器数量', 'number', { unit: '个', help: '所有自动加速共用保留量，消耗后不得低于此值。' }),
+    configField('resources.keepAccelerators', '保留加速器数量', 'number', { unit: '个', help: '所有自动加速共用保留量，消耗后不得低于此值。填得比库存还高时，自动加速（含农田催熟）一次都不会执行。' }),
     configField('resources.allowDiamonds', '自动钻石消耗总开关', 'switch', { editChildrenWhenOff:true,
       help:'折扣商店由「日常 → 折扣商店」独立控制，按实际余额购买。这里的开关、每日钻石使用量和钻石保留阈值均不适用于折扣商店。海商王升船和指南针补购也按实际余额独立执行。指南针补购另有每日预算。联盟商船补货的开关和每日预算在「联盟商船 → 货舱补给」单独设置。' }),
     configField('resources.diamondThreshold', '钻石保留阈值', 'number', { parent: 'resources.allowDiamonds', unit: '钻石', help: '由全局钻石开关控制的自动消费及联盟商船补货，扣款后至少要剩余这么多钻石。' }),
@@ -462,7 +480,7 @@ const configGroups = [
     configField('radar.minDurabilityPercent','最低舰队耐久','number',{ parent: 'radar.enabled',unit:'%'}),
     configField('radar.checkEverySeconds','情报检查间隔','number',{ parent: 'radar.enabled',unit:'秒'}),
   ] },
-  { id: 'progression', title: '推关与试炼', category: 'world', fields: [
+  { id: 'progression', title: '推关与试炼', category: 'play', fields: [
     configField('progression.enabled','推关与试炼总开关'),
     configField('progression.mainline','主线 / 闯关自动挑战','switch',{help:'主线推关与闯关是同一个玩法。随挂机每轮挑战当前关卡一次，胜利后下一轮继续推进。'}),
     configField('lineups.mainlinePresetId','自动主线挑战阵容','lineup',{parent:'progression.mainline',help:'与挑战页共用此阵容选择，按账号保存。挑战时临时使用所选阵容，每场结束后恢复挑战前的游戏阵容。'}),
@@ -566,23 +584,54 @@ const configGroups = [
     configField('schedule.afkUpgrade', '自动升级挂机等级', 'switch', { parent: 'schedule.afk', help: '连续用定位芯片升级，每次选当前能升的最高档（1、5 或 10 级），直到芯片用完或达到主线允许的等级。升级可独立开启，领取间隔只控制收益领取。' }),
     configField('schedule.fishBook', '钓鱼图鉴奖励', 'switch', { controlFields: ['schedule.fishBook', 'activityAutomation.fish'], help: '挂机时领取已达标的图鉴奖励。' }),
     configField('activityAutomation.vip', 'VIP 每日自动领奖', 'switch', { help: '挂机时领取所有已解锁档位中尚未领取的免费奖励。' }),
+    configField('schedule.onlineWelfare', '在线福利自动领取', 'switch', { help: '主界面在线福利共 7 档，每领一档后开始下一档计时；挂机自动核对进度并领取当前可领档，结果以服务器回读确认。' }),
     configField('activityAutomation.pirates', '战报自动领奖总开关', 'switch', { help: '开启后，挂机按已勾选的战报奖励项目领取。' }),
     configField('schedule.comicDrama','漫剧观看与每日奖励','switch',{help:'默认关闭。已解锁的集数每轮最多处理 10 集，并在每天领取 1 次每日奖励；当天没有新集时重看最后一集以满足领取条件。'}),
     configField('schedule.tournamentDailyGift','擂台赛每日礼包','switch',{help:'默认关闭。只在擂台赛进行阶段按服务器记录每天领取 1 次，不参与投注和布阵。'}),
     configField('schedule.seasonChest','赛季宝箱用钥匙开启','switch',{help:'默认关闭。每箱消耗服务器指定的 3 把钥匙，每轮最多 5 箱，钥匙不足时等待，不花钻石，也不发起钥匙交换。钥匙在进入新赛季时清零，建议赛季内开启。'}),
   ] },
   { id:'worldBoss',title:'世界Boss',category:'world',fields:[
-    configField('worldBoss.enabled','每日首战自动派遣'),
-    configField('schedule.worldBossRewards','自动领取伤害达标奖励','switch',{help:'随挂机领取已达到伤害档位的奖励。独立于每日首战自动派遣，关闭首战派遣后仍可领奖；开启领奖不会派出舰队。'}),
-    configField('worldBoss.fleetIds','首战参与舰队','multi',{catalog:'expeditionFleets',selectAll:true,empty:'未选择，自动选一支空闲舰队',help:'勾选多支时一起派出符合条件的舰队，未选择时自动选一队。遵守统一任务顺序和在途保护。各队默认使用当前阵容，也可指定已保存的阵容。只切换英雄与阵型，各队英雄不能重复，返航后恢复原阵容。'}),
+    configField('worldBoss.enabled','世界Boss自动派遣','switch',{editChildrenWhenOff:true}),
+    configField('worldBoss.repeat','反复派遣','switch',{parent:'worldBoss.enabled',help:'首战之外继续派出：舰队返航且汽油足够时再次挑战，直到当天达到设定次数、首领关闭或没有可用舰队。每次按所选舰队数各扣 300 汽油。每轮的派出、失败和战报伤害都会记录在日志。'}),
+    configField('worldBoss.repeatLimit','每日最多派遣','number',{parent:'worldBoss.repeat',unit:'次',help:'按服务器当天计数，含首战；填 0 表示不限，只受汽油和舰队限制。'}),
+    configField('worldBoss.checkEverySeconds','检查间隔','number',{parent:'worldBoss.repeat',unit:'秒',help:'反复派遣时多久检查一次舰队是否返航，默认 60 秒。'}),
+    configField('schedule.worldBossRewards','自动领取伤害达标奖励','switch',{help:'随挂机领取已达到伤害档位的奖励。独立于自动派遣，关闭派遣后仍可领奖；开启领奖不会派出舰队。'}),
+    configField('worldBoss.fleetIds','参与舰队','multi',{catalog:'expeditionFleets',selectAll:true,empty:'未选择，自动选一支空闲舰队',help:'勾选多支时一起派出符合条件的舰队，未选择时自动选一队。遵守统一任务顺序和在途保护。各队默认使用当前阵容，也可指定已保存的阵容。只切换英雄与阵型，各队英雄不能重复，返航后恢复原阵容。'}),
     configField('worldBoss.fleetPresets','各舰队出战阵容','fleetLineups',{parent:'worldBoss.fleetIds',wide:true}),
     configField('worldBoss.minDurabilityPercent','最低耐久','number',{unit:'%',help:'0表示不设百分比门槛，仍须有耐久。'}),
   ]},
   { id:'fleet-dispatch',title:'舰队调度',category:'world',fields:[configField('fleetDispatch.priority','任务优先顺序','sortableOrder',{
-    wide:true,help:'从上到下检查，已出征舰队不抢占。有效城战时段预留优先；已启动首杀对较低优先级任务预留舰队，无目标后释放。巨轮跟随独立排序；当天世界Boss首战完成后释放舰队。',
+    wide:true,help:'从上到下检查，已出征舰队不抢占。有效城战时段预留优先；已启动首杀对较低优先级任务预留舰队，无目标后释放。巨轮跟随独立排序；世界Boss出征结束后释放舰队。',
     options: [['cityWar','城战接续'], ['pirateHunt','海盗首杀'], ['treasure','巨轮普通参战'], ['follow','巨轮跟随'],
-      ['worldBoss','世界Boss首战'], ['radar','联盟情报'], ['silicon','硅矿采集'], ['resourceFields','资源田占领']],
+      ['worldBoss','世界Boss出征'], ['radar','联盟情报'], ['silicon','硅矿采集'], ['resourceFields','资源田占领']],
   })]},
+  { id: 'expedition', title: '远征副本', category: 'play', fields: [
+    configField('expedition.enabled','远征自动化总开关','switch',{help:'开启后按下方动作执行远征副本；默认全部关闭。只使用游戏内免费动作，不做钻石扫荡。'}),
+    configField('expedition.sweep','扫荡已通关副本','switch',{ parent:'expedition.enabled',help:'对当前远征已通关的关卡执行免费扫荡，按服务器回包确认进度。'}),
+    configField('expedition.challenge','自动挑战下一关','switch',{ parent:'expedition.enabled',help:'按已保存阵容挑战当前远征的下一关，挑战前后自动换阵并恢复。'}),
+    configField('expedition.challengeStopOnHeroDeath','英雄阵亡后停手','switch',{ parent:'expedition.challenge',help:'检测到有英雄阵亡时停止自动挑战，等待手动处理。'}),
+    configField('expedition.challengeMinTeamHpPct','最低血线百分比','number',{ parent:'expedition.challenge',unit:'%',help:'队伍血量低于此比例时停止挑战；0 表示不检查血量。'}),
+    configField('expedition.finalReward','领取最终奖励','switch',{ parent:'expedition.enabled',help:'远征全部通关后自动领取最终奖励。'}),
+  ] },
+  { id: 'supplyAuto', title: '英雄补给', category: 'heroes', fields: [
+    configField('supplyAuto.enabled','英雄补给总开关','switch',{help:'开启后按下方设置自动生产、领取、合成与穿戴补给；默认全部关闭。生产会消耗垃圾袋、合成会消耗补给，请设置保留量。'}),
+    configField('supplyAuto.scanIntervalMinutes','补给扫描间隔','number',{ parent:'supplyAuto.enabled',unit:'分钟',help:'每轮检查完成后按此间隔再次扫描；同一轮内的生产、合成与穿戴连续完成。'}),
+    configField('supplyAuto.produce','垃圾袋生产补给','switch',{ parent:'supplyAuto.enabled',help:'只使用已选垃圾袋超过保留量的部分，按品质从高到低投入。不消耗英雄碎片。'}),
+    configField('supplyAuto.produceBags','使用哪些垃圾袋','multi',{ parent:'supplyAuto.produce',catalog:'supplyBags',empty:'未选择，按全部保留量规则处理'}),
+    ...[['普通','普通垃圾袋'],['优秀','优秀垃圾袋'],['稀有','稀有垃圾袋'],['史诗','史诗垃圾袋'],['传说','传说垃圾袋']].map(([key,label])=>
+      configField('supplyAuto.reserves.'+key,'保留'+label,'number',{ parent:'supplyAuto.produce',unit:'个',help:'生产时至少保留这么多个，只投入超出部分。'})),
+    configField('supplyAuto.claimSenior','领取高级补给','switch',{ parent:'supplyAuto.enabled',help:'领取高级生产进度。高级次数未就绪时等待，不继续投放普通材料。'}),
+    configField('supplyAuto.autoCompose','自动补给合成','switch',{ parent:'supplyAuto.enabled',help:'按目标等级批量合成补给。'}),
+    configField('supplyAuto.composeTargetLevel','合成目标等级','number',{ parent:'supplyAuto.autoCompose',help:'合成到此星级；0 表示不合成。'}),
+    configField('supplyAuto.retainMinLevel','保留属性等级范围','number',{ parent:'supplyAuto.autoCompose',help:'合成时保留词条的最低等级。'}),
+    configField('supplyAuto.retainMaxLevel','保留属性等级上限','number',{ parent:'supplyAuto.autoCompose',help:'合成时保留词条的最高等级。'}),
+    configField('supplyAuto.puzzle','英雄补给拼图','switch',{ parent:'supplyAuto.enabled',help:'按补给拼图求解结果为指定英雄自动穿戴补给。'}),
+    configField('supplyAuto.heroIds','穿戴英雄','multi',{ parent:'supplyAuto.puzzle',catalog:'heroes',empty:'未选择英雄，无法自动穿戴'}),
+    configField('supplyAuto.excludedAttributes','不要装备哪些属性','multi',{ parent:'supplyAuto.puzzle',catalog:'supplyAttributes',empty:'未排除属性'}),
+    configField('supplyAuto.minLevel','最低补给星级','number',{ parent:'supplyAuto.puzzle',help:'低于此星级的补给不参与拼图穿戴；0 表示不限。'}),
+  ] },
+  // 家园工坊独立成一页；具体开关由 idleAutomationControls 按 configTarget='homeland' 注入，见 automation-controls.mjs。
+  { id: 'homeland', title: '家园', category: 'homeland', fields: [] },
 ];
 
 
@@ -760,8 +809,19 @@ function configRevealTab(tab) {
   if (item.left < bounds.left + 4) bar.scrollLeft -= bounds.left + 4 - item.left;
   else if (item.right > bounds.right - 4) bar.scrollLeft += item.right - bounds.right + 4;
 }
+// 分类只有出现可展示分组时才生成面板；否则隐藏对应页签。
+function singleCatVisible(category, selected) {
+  if (!configEditor.data || !selected || !selected.length) return false;
+  if (category === 'base') return selected.length > 0;
+  return selected.some(group => group.fields && group.fields.length);
+}
 function configActivate(category, focus = false, writeHash = true) {
   if (!Object.hasOwn(configCategories, category)) return;
+  // 该分类本次没有生成面板（例如内容尚不可用/为空）时，回退到第一个可用分类。
+  if (!document.getElementById('config-panel-' + category)) {
+    category = Object.keys(configCategories).find(key => document.getElementById('config-panel-' + key));
+    if (!category) return;
+  }
   closeHelpTip(false);
   const changed = category !== configEditor.category;
   configEditor.category = category;
@@ -819,8 +879,8 @@ function configWeeklyRankingReset() {
   }
 }
 function configWeeklyRankingVisible() {
-  return configEditor.owner === current && configEditor.category === 'daily'
-    && configEditor.selectedGroups.daily === 'weekly-activities' && configVisible();
+  return configEditor.owner === current && configEditor.category === 'activity'
+    && configEditor.selectedGroups.activity === 'weekly-activities' && configVisible();
 }
 function configWeeklyRankingSync() {
   const root = $('config-weekly-ranking');
@@ -993,7 +1053,8 @@ function configRenderFields(fields, host) {
     widget.node = row;
     widget.children = [];
     const childFields = children.get(spec.key) ?? [];
-    if (!childFields.length) return widget;
+    const damageRow = spec.key === 'worldBoss.repeat' ? configBossDamageRow() : null;
+    if (!childFields.length) { if (damageRow) row.after(damageRow); return widget; }
     if(spec.collapsible !== false && !configDisclosureSeen.has(spec.key)){configDisclosureSeen.add(spec.key);configCollapsed.add(spec.key);}
     const branch = el('div', 'config-branch'); branch.dataset.configBranch = spec.key;
     const panel = el('div', 'config-children'); panel.id = widget.control.id + '-children';
@@ -1017,7 +1078,7 @@ function configRenderFields(fields, host) {
       const child = render(field, spec.key);
       widget.children.push(child); panel.append(child.node);
     }
-    branch.append(row, panel);
+    branch.append(row, ...(damageRow ? [damageRow] : []), panel);
     return widget;
   };
   let section = null, sectionHost=host;
@@ -1040,6 +1101,21 @@ function configRenderFields(fields, host) {
     }else if(!field.section){section=null;sectionHost=host;}
     sectionHost.append(render(field).node);
   }
+}
+
+function configBossDamageRow() {
+  const row = el('div', 'config-row is-wide'); row.dataset.kind = 'bossDamage';
+  const name = el('div', 'config-label-line'); name.append(el('label', 'config-label', '最近伤害'));
+  const box = el('div', 'config-control');
+  const text = el('span', 'config-help', '读取中…'); text.style.maxWidth = 'none'; box.append(text);
+  row.append(name, box);
+  call('/api/world-boss/damage').then(data => {
+    const recent = data?.recent ?? [];
+    if (!recent.length) { text.textContent = '还没有已核对的伤害'; return; }
+    const wan = value => (Math.round(value / 1000) / 10).toFixed(1) + '万';
+    text.textContent = recent.slice().reverse().map(item => wan(item.damage)).join(' / ') + ' · 最高 ' + wan(data.max);
+  }).catch(() => { text.textContent = '伤害记录暂时不可用'; });
+  return row;
 }
 
 function configRevealSection(widget) {
@@ -1072,7 +1148,7 @@ function configRender() {
   const tasks = (configEditor.data.tasks ?? []).filter(task => !mapped.has(task.key)&&!hiddenFields.has('schedule.'+task.key)&&!activityOwnedSettings.has('schedule.'+task.key)&&(!staticFields.has('schedule.'+task.key)||movedCombatTasks.has(task.key))).map(task => task.key === 'freeRecruit' ? { ...task, group: '招募' } : task);
   const destinations = { '联盟': ['cityWar', '联盟城战'], '海面': ['building', '建筑'], '领奖': ['rewards', '任务与领奖'],
     '周期活动': ['daily-weekly', '周期活动'], '限时活动': ['river-series', '限时 · 联动系列'], '藏品': ['antique-recruit', '藏品招募'],
-    '招募': ['hero-recruit', '英雄招募'], '日常': ['daily-actions', '日常行动'], '挑战': ['daily-challenges', '挑战与扫荡'] };
+    '招募': ['hero-recruit', '英雄招募'], '家园': ['homeland', '家园'], '日常': ['daily-actions', '日常行动'], '挑战': ['daily-challenges', '挑战与扫荡'] };
   configLegacyGroups.clear();
   configLegacyGroups.set('daily-collections', 'hero-recruit');
   configLegacyGroups.set('equipment-legacy', 'forge');
@@ -1099,6 +1175,9 @@ function configRender() {
     configField('trials.dailyDiamondBudget', '试炼每日钻石预算', 'number', { parent:'trials.paid', unit:'钻石', help:'三个副本共用，也计入全局每日钻石用量。结果未知仍保留额度，跨日未知请求先核对，不重复发送。' }),
   );
   for (let index = groups.length - 1; index >= 0; index--) if (!groups[index].fields.length) groups.splice(index, 1);
+  // 在线福利开关与图鉴一致：同时保存任务键与活动自动化字段，界面显示才与任务判定一致。
+  for (const group of groups) for (const field of group.fields) if (field.key === 'schedule.onlineWelfare' && !field.controlFields)
+    field.controlFields = ['schedule.onlineWelfare', 'activityAutomation.onlineWelfare'];
   if (!groups.some(group => group.id === 'daily-challenges')) {
     configLegacyGroups.set('daily-challenges', 'league');
     for (const [key, id] of configLegacyGroups) if (id === 'daily-challenges') configLegacyGroups.set(key, 'league');
@@ -1125,16 +1204,18 @@ function configRender() {
     configEditor.groups.set(group.id, group);
   }
   for (const [category, label] of Object.entries(configCategories)) {
-    const panel = el('div'); panel.id = 'config-panel-' + category; panel.dataset.configPanel = category; panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', 'config-tab-' + category);
     const selected = category === 'base'
       ? baseFamilies.flatMap(family => family.groups.map(id => configEditor.groups.get(id))).filter(Boolean)
       : groups.filter(group => group.category === category);
+    if (!singleCatVisible(category, selected)) continue;
+    const panel = el('div'); panel.id = 'config-panel-' + category; panel.dataset.configPanel = category; panel.setAttribute('role', 'tabpanel'); panel.setAttribute('aria-labelledby', 'config-tab-' + category);
     const singleGroup = category !== 'base' && selected.length === 1;
     let groupHost = panel;
     if (category === 'base') {
       const families = el('div', 'config-families'); families.setAttribute('role', 'tablist'); families.setAttribute('aria-label', '基地分类');
       baseFamilies.forEach((family, index) => {
-        const tab = el('button', '', family.title); tab.type = 'button'; tab.id = 'config-family-' + family.id; tab.dataset.configFamily = family.id; tab.setAttribute('role', 'tab'); tab.setAttribute('aria-selected', 'false'); tab.setAttribute('aria-controls', 'config-base-sections');
+        const tab = el('button'); tab.type = 'button';
+        tab.textContent = family.title; tab.id = 'config-family-' + family.id; tab.dataset.configFamily = family.id; tab.setAttribute('role', 'tab'); tab.setAttribute('aria-selected', 'false'); tab.setAttribute('aria-controls', 'config-base-sections');
         const activate = () => configActivateGroup(familyGroups.get(family.id) || family.groups[0]); tab.onclick = activate;
         tab.onkeydown = event => { const i = event.key === 'ArrowRight' ? (index + 1) % 4 : event.key === 'ArrowLeft' ? (index + 3) % 4 : event.key === 'Home' ? 0 : event.key === 'End' ? 3 : null;
           if (i != null) { event.preventDefault(); const next = baseFamilies[i]; configActivateGroup(familyGroups.get(next.id) || next.groups[0]); families.children[i].focus(); } };
@@ -1145,7 +1226,8 @@ function configRender() {
     for (const group of selected) {
       const family = baseFamilies.find(item => item.groups.includes(group.id));
       if (singleGroup || family?.groups.length === 1) continue;
-      const tab = el('button', '', group.title); tab.type = 'button'; tab.id = 'config-subtab-' + group.id; tab.dataset.configGroup = group.id;
+      const tab = el('button'); tab.type = 'button'; tab.id = 'config-subtab-' + group.id; tab.dataset.configGroup = group.id;
+      tab.textContent = group.title;
       tab.setAttribute('role', 'tab'); tab.setAttribute('aria-controls', 'config-group-' + group.id); tab.setAttribute('aria-selected', 'false'); tab.tabIndex = -1;
       tab.onclick = () => configActivateGroup(group.id);
       tab.onkeydown = event => {
@@ -1188,6 +1270,12 @@ function configRender() {
       groupHost.append(section);
     }
     root.append(panel);
+  }
+  // 页签只保留有内容的分类（静态 DOM 里可能还有被隐藏分类的按钮）。
+  for (const tab of document.querySelectorAll('[data-config-tab]')) {
+    const category = tab.dataset.configTab;
+    const has = !!document.getElementById('config-panel-' + category);
+    tab.hidden = !has;
   }
   configActivate(configEditor.category, false, false);
   configApplyHash(); configUpdateVisibility(); configUpdateState(); configRenderUsage();
@@ -2844,7 +2932,7 @@ async function configPreview() {
   clear($('config-preview-result'));
   configRenderUsage();
   try {
-    const dedicated={museum:'museum','discount-shop':'discountShop',arena:'arena',league:'league',alliance:'alliance',guildShip:'guildShip',guildFort:'guildFort',silicon:'silicon',resourceFields:'resourceFields','hero-raid':'heroRaid',treasure:'world',radar:'radar','fleet-dispatch':'fleetDispatch','pirate-hunt':'pirateHunt',worldBoss:'worldBoss',cityWar:'cityWar',forge:'forge',antique:'antique',heroes:'heroes'};
+    const dedicated={museum:'museum','discount-shop':'discountShop',arena:'arena',league:'league',alliance:'alliance',guildShip:'guildShip',guildFort:'guildFort',silicon:'silicon',resourceFields:'resourceFields','hero-raid':'heroRaid',treasure:'world',radar:'radar','fleet-dispatch':'fleetDispatch','pirate-hunt':'pirateHunt',worldBoss:'worldBoss',cityWar:'cityWar',forge:'forge',antique:'antique',heroes:'heroes',expedition:'expedition',supplyAuto:'supplyAuto'};
     const source=dedicated[selected.id];
     let data;
     if(selected.id==='pirate-hunt'){

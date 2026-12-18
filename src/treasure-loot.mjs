@@ -469,7 +469,7 @@ export function planTreasureLoot(snapshot, config, settings, { usage = { counter
     if (!reason && warRecord && !warRecord.confirmed) reason = '城战任务结果待确认，暂不派遣巨轮';
     if (!reason) reason = unavailableFleets[buildingId] || '';
     if (!reason && reservedFleetIds.includes(buildingId)) reason = '城战时段保留给城战接续';
-    if(!reason&&Object.values(keys).some(r=>r.details?.kind==='worldBoss'&&r.details.buildingId===buildingId&&r.details.active!==false))reason='世界Boss首战尚未结束或结果待确认';
+    if(!reason&&Object.values(keys).some(r=>r.details?.kind==='worldBoss'&&r.details.buildingId===buildingId&&r.details.active!==false))reason='世界Boss出征尚未结束或结果待确认';
     if (!reason && Object.entries(keys).some(([key,r])=>key.startsWith('radar-send:'+snapshot.worldId+':') && r.details?.buildingId===buildingId && r.details.active!==false)) reason='联盟情报尚在执行或结果待确认';
     const prefix = `treasure:${snapshot.worldId}:`, suffix = ':' + fleetNumber(buildingId);
     if (!reason && Object.entries(keys).some(([key, record]) => key.startsWith(prefix) && key.endsWith(suffix) && !record.confirmed && !record.expired)) reason = '前次巨轮派遣结果尚未确认，暂停这支舰队的新派遣';

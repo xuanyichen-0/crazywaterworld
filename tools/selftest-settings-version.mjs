@@ -671,7 +671,8 @@ try {
       const settings = importAutomationSettings({ format: SETTINGS_FORMAT, version: 37, settings: old });
       const sweeps = fallback ? Math.floor(limit / 2) : 0;
       assert.deepEqual(settings.arena, { challengeHigher: true, challengeLimit: limit - sweeps,
-        target: 'rank', maxPowerRatio: 70, fallbackWeakest: false, sweepLower: fallback, sweepLimit: fallback ? sweeps : 3, claimTask: true });
+        target: 'rank', maxPowerRatio: 70, fallbackWeakest: false, sweepLower: fallback, sweepLimit: fallback ? sweeps : 3,
+        buyTicket: false, buyTicketLimit: 3, claimTask: true });
       assert.deepEqual(validateSettings(old), settings);
       settings.arena.challengeHigher = false;
       assert.deepEqual(importAutomationSettings(exportAutomationSettings(settings)), settings);
@@ -831,6 +832,16 @@ try {
       expected.guildShip.checkEverySeconds = 60;
       expected.afk = { claimIntervalHours: 0 };
       expected.seasonMerit = { enabled: false, targetRank: 0, leadMinutes: 0 };
+      // 旧存档经迁移补齐的新增字段：在线福利与竞技场/积分赛买券开关。
+      expected.activityAutomation.onlineWelfare = false;
+      expected.arena.buyTicket = false; expected.arena.buyTicketLimit = 3;
+      expected.league.buyTicket = false; expected.league.buyTicketLimit = 3;
+      Object.assign(expected.schedule, { homelandAuto: false, homelandChest: true, homelandMerge: false, homelandOrder: true, homelandStamina: true, homelandUnlock: false, onlineWelfare: true, snowballPlay: false });
+      // 新增自动任务开关与走江高级策略字段：旧存档迁移后补默认值。
+      expected.schedule.expedition = false;
+      expected.schedule.supplyAuto = false;
+      expected.snowball = { ...defaultSettings().snowball };
+      Object.assign(expected.worldBoss, { checkEverySeconds: 60, repeat: false, repeatLimit: 0 });
       expected.schedule.afkUpgrade = false;
       Object.assign(expected.weeklyActivity, { antiqueRecruitTickets: false, antiqueTicketLimit: 0 });
       expected.museum.targetFragments = [];
@@ -839,6 +850,9 @@ try {
       Object.assign(expected.pet, { levelUp: false, levelUids: [] });
       expected.treasure.chasePlayerIds = [];
       expected.alliance.memberIds = [];
+      // 参考站补齐新增的两个默认关闭分组。
+      expected.expedition = defaultSettings().expedition;
+      expected.supplyAuto = defaultSettings().supplyAuto;
       Object.assign(expected.factory,{strategy:'smart',simulatedTargets:[],refillRules:[],refillSpeedUp:false});
       for (const fleet of expected.silicon.fleets) Object.assign(fleet, { huntPlayerIds: [], safePlayerIds: [] });
       const entry = { settingsVersion: document.version, revision: 7, settings: document.settings };
@@ -946,7 +960,7 @@ try {
     assert.equal(from70().schedule.seasonCardDaily, true);
   });
   test('版本1升级后重复迁移保持一致，保留有效的用户值', () => {
-    assert.equal(SETTINGS_SCHEMA_VERSION, 71);
+    assert.equal(SETTINGS_SCHEMA_VERSION, 74);
     const settings = legacySettings();
     settings.factory.checkEverySeconds = 270;
     settings.resources.diamondDailyLimit = 1234;

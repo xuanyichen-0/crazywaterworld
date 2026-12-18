@@ -28,7 +28,7 @@ for (const [key,label] of [['fishing','自动钓鱼'],['floaters','拾取海面�
 for (const [key,label] of [['claimTasks','领取其他每日任务奖励'],['claimDailyChest','领取每日活跃宝箱'],['claimWeeklyChest','领取每周活跃宝箱'],['claimGift','每日免费赠礼']]) add('dailies.'+key,label,'任务与领奖',{gates:['dailies.enabled']});
 add('arena.claimTask','领取竞技场每日任务奖励','竞技场',{gates:['dailies.enabled']});
 add('league.claimTask','领取积分赛每日任务奖励','积分赛',{gates:['dailies.enabled']});
-add('worldBoss.enabled','世界Boss每日首战派遣','世界与挑战',{configLabel:'每日首战自动派遣',help:'每天仅在服务器计数为0时，将勾选且符合条件的舰队一起派出；未勾选时自动选一队。汽油按队数消耗，结果不明确时不重复派遣。伤害奖励由下方领奖开关独立控制。'});
+add('worldBoss.enabled','世界Boss自动派遣','世界与挑战',{configLabel:'世界Boss自动派遣',help:'将勾选且符合条件的舰队一起派出；未勾选时自动选一队。勾选「反复派遣」后，舰队返航且汽油足够时按检查间隔继续挑战，直到当天次数上限或首领关闭。汽油按队数消耗，结果不明确时不重复派遣。每轮派出、失败和战报伤害都会写入日志，伤害奖励由下方领奖开关独立控制。'});
 add('radar.runEnabled','联盟情报总开关','世界与挑战',{help:'统一暂停或恢复情报处理和舰队维修，保留配置中的细项选择。请在下方选择执行动作。'});
 add('radar.enabled','联盟情报自动处理','世界与挑战',{gates:['radar.runEnabled'],help:'角色达到 30 级且普通月卡有效时一键领取已完成的情报奖励；其他情况逐条领奖，并按配置派遣舰队。'});
 add('radar.repairIdle','自动维修空闲舰队','世界与挑战',{gates:['radar.runEnabled'],help:'普通维修耐久低于80%的空闲舰队，按实际汽油库存检查。'});
@@ -47,6 +47,8 @@ add('appointments.enabled','自动英雄委任','英雄',{configLabel:'自动委
 add('weeklyActivity.enabled','军备竞赛主题行动','活动',{
   configuredFields:['farm','pet','antique','order','forge','hero'].map(kind=>'weeklyActivity.'+kind+'Enabled'),
 });
+add('snowball.enabled','走江踏浪自动求解','活动',{configLabel:'自动求解盘面',taskKey:'snowballPlay',
+  help:'读取当前棋局盘面，按求解引擎自动落子与用符；开局、倍率、保留体力和符咒策略见「挂机配置 → 日常 → 走江踏浪」。需在活动页开启走江踏浪自动挂机，并且活动处于服务端开放时间内。'});
 add('resourceFields.enabled','自动占领资源田','世界与挑战',{help:'按比例或配额占领本盟城市内的资源田，每次检查最多派一队。有空位时优先补足缺少的资源。换田只在同类资源之间进行，可把低级田换成可占的高级田。'});
 add('trials.paid','试炼钻石扫荡','世界与挑战',{gates:['resources.allowDiamonds']});
 add('trials.ads','试炼免广告扫荡','世界与挑战');
@@ -55,7 +57,7 @@ for (const [key,label,group,gates] of [
  ['guildFort.enabled','联盟工事捐赠','世界与挑战',['alliance.enabled']],['silicon.enabled','硅矿自动化','世界与挑战',[]],
  ['heroRaid.enabled','超凡英雄活动','活动',[]],
 ]) add(key,label,group,{gates});
-const nativeKeys = new Set(['trialPaidSweep','trialAdSweep','diveEnhance','autoDive','salvageEnhance','autoSalvage','autoFish','fishEnhance','floaters','antiqueFloaters','cargo','farm','collect','finishUpgrade','build','buildSupply','upgrade','finishOrder','startProduce','speedUp','denyOrder','paidGold','dailyRewards','chests','gift','tasks']);
+const nativeKeys = new Set(['snowballPlay','trialPaidSweep','trialAdSweep','diveEnhance','autoDive','salvageEnhance','autoSalvage','autoFish','fishEnhance','floaters','antiqueFloaters','cargo','farm','collect','finishUpgrade','build','buildSupply','upgrade','finishOrder','startProduce','speedUp','denyOrder','paidGold','dailyRewards','chests','gift','tasks']);
 const combatGroups = { arena: '竞技场', leagueChallenge: '积分赛', leagueCollect: '积分赛', leaguePassRewards: '积分赛' };
 for (const task of automationTasks) {
  if (task.key === 'monthCardDaily' || task.key === 'seasonCardDaily') {
@@ -66,12 +68,20 @@ for (const task of automationTasks) {
    add('activityAutomation.vip', 'VIP 每日自动领奖', '任务与领奖', { taskKey: task.key });
    continue;
  }
+ // 远征与英雄补给已有独立配置分组，主控直接读写模块开关，不再生成 schedule.* 旧字段。
+ if (task.key === 'expedition' || task.key === 'supplyAuto') {
+   add(task.key + '.enabled', task.label, task.key === 'expedition' ? '世界与挑战' : '英雄', { taskKey: task.key });
+   continue;
+ }
  if (task.key === 'stageAuto' || task.key === 'heroGrowth' || retiredAutomationTasks.has(task.key)) continue;
  if (nativeKeys.has(task.key)) continue;
- const group = ['freeRecruit','heroRecruitRewards','heroAdRecruit'].includes(task.key) ? '英雄' : ['freeAntiqueRecruit','antiqueRecruitRewards','antiqueAdRecruit'].includes(task.key) ? '藏品' : ['周期活动','限时活动'].includes(task.group) ? '活动' : ['联盟','挑战'].includes(task.group) ? '世界与挑战' : task.group === '日常' ? '日常行动' : task.group === '海面' ? '基地' : '任务与领奖';
+ const group = ['freeRecruit','heroRecruitRewards','heroAdRecruit'].includes(task.key) ? '英雄' : ['freeAntiqueRecruit','antiqueRecruitRewards','antiqueAdRecruit'].includes(task.key) ? '藏品' : ['周期活动','限时活动'].includes(task.group) ? '活动' : ['联盟','挑战'].includes(task.group) ? '世界与挑战' : task.group === '日常' ? '日常行动' : task.group === '海面' ? '基地' : task.group === '家园' ? '家园' : '任务与领奖';
  const gates = task.key==='pirate' ? ['pirate.enabled'] : task.group==='日常' ? ['loop.dailies','dailies.enabled'] : task.key==='adSpeedUpBuilding'?['loop.world','building.enabled']:task.key==='adSpeedUpProduce'?['loop.world','factory.enabled']:task.key==='adSpeedUpMuseum'?['loop.world']:[];
 add('schedule.'+task.key,task.label,task.key === 'shop' ? '折扣商店' : combatGroups[task.key] ?? group,{gates,taskKey:task.key,...(task.key==='pirate'?{configLabel:'每日免费扫荡',help:'三类海盗共用每日免费次数。按所选目标和各类设定的次数扫荡，无需派舰。'}:{}),...(task.key==='guildTitleReward'?{help:'默认关闭，每天只领取服务器确认可领的职级礼包；结果未知时保留记录，不重复提交。'}:{}),...(task.key==='seasonChest'?{help:'默认关闭。每箱消耗服务器指定的 3 把赛季钥匙，钥匙不足时等待，不花钻石。钥匙在进入新赛季时清零。'}:{})});
 }
+// 在线福利主控保存 schedule.onlineWelfare；活动自动化字段由设置页的该控件联动（见 settings-ui.js）。
+{ const online = controls.find(c => c.key === 'schedule.onlineWelfare');
+  if (online) online.configLabel = '领取在线福利'; }
 // 模块主控与细项在同一配置分组编辑；主控仍保留独立的保存字段。
 const idleModules = {
  'alliance.enabled':['世界','alliance','联盟募兵与互助'],
@@ -84,12 +94,14 @@ const idleModules = {
  'cargo.enabled':['基地','cargo','贸易港口'], 'events.enabled':['基地','events','随机事件'],
  'pet.enabled':['基地','pet','海兽培育室'], 'museum.runEnabled':['基地','museum','博物馆探宝'],
  'forge.enabled':['装备','forge','装备锻造'], 'gold.enabled':['基地','gold','每日付费点金'],
- 'worldBoss.enabled':['世界','worldBoss','世界Boss首战'], 'radar.runEnabled':['世界','radar','联盟情报'],
+ 'worldBoss.enabled':['世界','worldBoss','世界Boss派遣'], 'radar.runEnabled':['世界','radar','联盟情报'],
  'treasure.enabled':['世界','treasure','万吨巨轮'], 'cityWar.enabled':['世界','cityWar','联盟城战'],
  'pirate.enabled':['世界','pirate-hunt','海盗'],
  'schedule.shop':['日常','discount-shop','折扣商店'],
  'schedule.pirate':['世界','pirate-hunt','海盗日常扫荡'],
- 'progression.enabled':['世界','progression','推关与试炼'],
+ 'progression.enabled':['玩法','progression','推关与试炼'],
+ 'expedition.enabled':['玩法','expedition','远征副本'],
+ 'supplyAuto.enabled':['英雄','supplyAuto','英雄补给'],
  'pirateHunt.enabled':['世界','pirate-hunt','海盗首杀'],
  'heroes.enabled':['英雄','heroes','英雄养成'],
  'appointments.enabled':['英雄','appointments','英雄任命'],
@@ -97,8 +109,28 @@ const idleModules = {
  'dailies.enabled':['日常','rewards','每日任务与奖励'],
  'loop.tasks':['日常','rewards','主线、支线与成就'],
  'loop.dailies':['日常','daily-actions','日常行动'],
+ // 家园工坊：六个开关统一收进「挂机配置 → 家园」，不再落到“其他项目”。
+ 'schedule.homelandUnlock':['家园','homeland','解锁蛛网格'],
+ 'schedule.homelandMerge':['家园','homeland','自动合并'],
+ 'schedule.homelandChest':['家园','homeland','拾取宝箱'],
+ 'schedule.homelandOrder':['家园','homeland','自动交单'],
+ 'schedule.homelandAuto':['家园','homeland','最高收益订单挂机'],
+ 'schedule.homelandStamina':['家园','homeland','每日免费体力'],
+ 'snowball.enabled':['活动','snowball','走江踏浪自动求解'],
 };
 for(const control of controls){const module=idleModules[control.key];if(module)Object.assign(control,{idleGroup:module[0],configTarget:module[1],idleLabel:module[2]});}
+Object.assign(controls.find(c=>c.key==='schedule.homelandUnlock'),{configLabel:'解锁蛛网格',
+  help:'零体力。每轮最多解锁 2 格：把已解锁格上的同款棋子拖到蛛网格上完成解锁；生成器不会被当作解锁材料。'});
+Object.assign(controls.find(c=>c.key==='schedule.homelandMerge'),{configLabel:'自动合并',
+  help:'零体力。每轮最多合并 12 步，每步重拉棋盘校验；已可交订单所需的棋子会被预留，不参与合并。'});
+Object.assign(controls.find(c=>c.key==='schedule.homelandChest'),{configLabel:'拾取宝箱',
+  help:'零体力。先把棋盘上的「可下放物品」下放到空格，再自动收进物品栏；没有空格时跳过。'});
+Object.assign(controls.find(c=>c.key==='schedule.homelandOrder'),{configLabel:'自动交单',
+  help:'消耗棋盘材料，不耗体力。每轮提交当前材料已齐的订单（最多 6 笔），逐单复核后用原订单号提交，新补的订单不会误交。'});
+Object.assign(controls.find(c=>c.key==='schedule.homelandAuto'),{configLabel:'最高收益订单挂机',
+  help:'每轮最多选择一笔当前可合成且预计体力足够的订单，按家园币/体力估值补齐材料并提交原订单；已齐材料的订单优先。只使用现有体力，不会自动用钻石购买体力。合成消耗的体力同时计入日常任务「在庇护所（原家园）工坊中消耗 20 点体力」。'});
+Object.assign(controls.find(c=>c.key==='schedule.homelandStamina'),{configLabel:'每日免费体力',
+  help:'每天看一次广告领取免费体力；体力已满时暂不领取，等消耗后再领。只领免费额度。'});
 Object.assign(controls.find(c=>c.key==='schedule.shop'),{configLabel:'折扣商店总开关',
   help:'开启后，商品符合购买规则且实际钻石余额足够就会购买。普通购买和兜底购买均不受全局钻石开关、每日预算和钻石保留量限制，也不占用全局预算。挂机只使用免费刷新。'});
 Object.assign(controls.find(c=>c.key==='museum.runEnabled'),{help:'统一暂停或恢复展位解锁、博物馆升级、领奖、藏品上架和探宝，保留细项选择。自动探宝同时领取探险奖励和派遣探险。',configuredFields:['museum.unlockCases','museum.upgrade','museum.revenue','museum.achievements','museum.display','museum.enabled']});

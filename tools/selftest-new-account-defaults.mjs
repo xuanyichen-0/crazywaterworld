@@ -61,8 +61,11 @@ function enabledFields(value, prefix = '') {
   return Object.entries(value).flatMap(([key, child]) => enabledFields(child, prefix ? prefix + '.' + key : key));
 }
 function assertEnabledSettings(settings, allowed = []) {
-  // 装备、海商和巨轮的默认子选项均受各自的总开关控制。
-  assert.deepEqual(enabledFields(settings).sort(), ['ads.noPrivilege', 'forge.collect', 'forge.craft', 'merchant.knownPortChains', 'treasure.outboundSpeedUp', ...allowed].sort());
+  // 装备、海商、巨轮、走江和家园的默认子选项均受各自的总开关控制；在线福利默认开启领取。
+  const baseline = ['ads.noPrivilege', 'forge.collect', 'forge.craft', 'merchant.knownPortChains',
+    'schedule.homelandChest', 'schedule.homelandOrder', 'schedule.homelandStamina', 'schedule.onlineWelfare',
+    'snowball.useFire', 'snowball.useIce', 'treasure.outboundSpeedUp'];
+  assert.deepEqual(enabledFields(settings).sort(), [...baseline, ...allowed].sort());
   assert.equal(settings.merchant.enabled, false);
   assert.equal(settings.forge.enabled, false);
   assert.equal(settings.forge.nativeAuto, false);
@@ -70,7 +73,9 @@ function assertEnabledSettings(settings, allowed = []) {
 function assertIdle(view, enabled = []) {
   assert.equal(view.running, false);
   assert.equal(view.autoStart, false);
-  assert.deepEqual(view.tasks.filter(task => task.enabled).map(task => task.key).sort(), [...enabled].sort());
+  // 家园三项与在线福利是默认勾选的低风险动作，仍受各自配置门控，不自动登录游戏。
+  const baselineTasks = ['homelandChest', 'homelandOrder', 'homelandStamina', 'onlineWelfare'];
+  assert.deepEqual(view.tasks.filter(task => task.enabled).map(task => task.key).sort(), [...baselineTasks, ...enabled].sort());
   assert.equal(connections, 0, '读取、配置及重启不能自动登录游戏');
 }
 async function test(name, work) {
@@ -80,7 +85,7 @@ async function test(name, work) {
 }
 
 try {
-  await test('新建账号的自动执行默认关闭，读取配置不连接游戏', async () => {
+  await test('新建账号默认不自动启动，读取配置不连接游戏', async () => {
     const result = add(firstId);
     assert.equal(result.created, true);
     assert.deepEqual(result.account.automation, { enabled: false, autoStart: false });
@@ -93,9 +98,12 @@ try {
     assert(app.sessions.get(firstId).preferences, '首次保存前也必须使用完整配置门控');
   });
 
-  await test('未选择自动项目时拒绝启动，且不发起登录', async () => {
-    const failure = await api(firstId, 'loop/start', {}, 400);
-    assert.match(failure.error, /请至少启用一个自动项目/);
+  await test('默认低风险项目可启动，但启动本身不自动登录，停止后恢复关闭', async () => {
+    const started = await api(firstId, 'loop/start', {});
+    assert.equal(started.running, true);
+    assert.equal(connections, 1, '启动会尝试连接一次；凭据不可用时立即失败，不继续登录');
+    connections = 0; // 后续只检查读取/配置/重启是否自动连接
+    await api(firstId, 'loop/stop', {});
     assertIdle(await api(firstId, 'loop'));
     assert.equal(loadStore().accounts[0].automation.enabled, false);
     assert.equal(loadAutomationSettings(firstId).revision, 0);
@@ -172,7 +180,7 @@ try {
     }
   });
 
-  console.log(`新账号默认全关闭专项 ${passed}/${passed} 通过`);
+  console.log(`新账号默认配置专项 ${passed}/${passed} 通过`);
 } finally {
   await close();
   assert.equal(path.dirname(path.resolve(directory)), temporaryRoot);

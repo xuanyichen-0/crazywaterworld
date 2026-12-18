@@ -152,6 +152,26 @@ try {
   assert.deepEqual(replaySystem.events, [{ type: 'logs-cleared', data: clearedAll }, { type: 'log', data: newSystem }]);
   console.log('通过：全量清空同步到所有订阅，重连保留清空后的系统与账号日志');
 
+  // 新增：按 id 清除只删界面上列出的记录，未展示的历史与错误备份都保留。
+  const keepA = app.emit(a, 'info', '按 id 清除后应保留的记录');
+  const dropA = app.emit(a, 'error', '按 id 清除的界面错误记录 token=should-not-leak');
+  const clearedById = await fetch(base + '/api/logs/clear?account=logs-a', {
+    method: 'POST', body: JSON.stringify({ confirm: true, ids: [dropA.id] }),
+  }).then(response => { assert.equal(response.status, 200); return response.json(); });
+  assert.deepEqual(clearedById.ids, [dropA.id]);
+  assert.equal(clearedById.before, dropA.id, '水位只用于挡住迟到的旧帧');
+  assert(a.log.some(entry => entry.id === keepA.id));
+  assert(!a.log.some(entry => entry.id === dropA.id));
+  const replayById = await subscribe('?account=logs-a');
+  await waitFor(() => messages(replayById).includes(keepA.message), '按 id 清除后的回放');
+  assert(!messages(replayById).includes(dropA.message), '被清除的记录重连后不能补发');
+  const errorFile = path.join(directory, 'errors.log');
+  const errorText = fs.existsSync(errorFile) ? fs.readFileSync(errorFile, 'utf8') : '';
+  assert(errorText.includes('按 id 清除的界面错误记录'), '错误必须单独备份到 errors.log');
+  assert(!errorText.includes('should-not-leak'), '错误备份同样要脱敏');
+  assert(!errorText.includes('按 id 清除后应保留的记录'), '正常记录不进入错误备份');
+  console.log('通过：界面清空只删展示记录，错误单独备份到 errors.log 且脱敏');
+
   const baseline = terminal.length;
   const compact = await subscribe('?account=logs-a&compact=1');
   const wait = { waitScope: 'test-building', waitKey: 'level-28', category: 'building', diagnostic: '逐栋检查详情' };

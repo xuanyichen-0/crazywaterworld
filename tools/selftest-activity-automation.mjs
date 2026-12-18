@@ -6,8 +6,9 @@ import { EventEmitter } from 'node:events';
 import { activityAutomationFields, activityAutomationControl, activityTaskEnabled, weeklyActivityEnabled } from '../src/activity-automation.mjs';
 import { defaultSettings, validateSettings, importAutomationSettings, createUsageLedger, SETTINGS_FORMAT } from '../src/automation-settings.mjs';
 import { nativePreferenceEnabled, worldActionAllowed } from '../src/automation-policy.mjs';
-import { claimWeekSupply } from '../src/missing-rewards.mjs';
-import { runAutomaticWeekOrder } from '../src/activities.mjs';
+import { weekActivityNames, claimWeekSupply } from '../src/missing-rewards.mjs';
+import { activityEntries, runAutomaticWeekOrder } from '../src/activities.mjs';
+import { DAILY_DRIVERS, TASK_TITLES, surveyDailies } from '../src/dailies.mjs';
 import { merchantActivity } from '../src/merchant-activity.mjs';
 import { runLoop } from '../src/loop.mjs';
 
@@ -155,6 +156,66 @@ try {
     await runLoop(client, {}, { config: { tables: {} }, player: { level: 40, worldId: 1, playerId: 9991 },
       rounds: 1, allowMutate: true, isEnabled: key => selected.has(key), getSettings: () => settings, usageLedger: ledger('loop') });
     assert.deepEqual(calls, []);
+  });
+
+  await test('新版周活动「补给达标」（type 8）能显示名称，旧领奖路径不发送未定义协议', async () => {
+    assert.equal(weekActivityNames[8], '补给达标');
+    const now = Math.floor(Date.now() / 1000);
+    const entries = activityEntries({ serverClockOffsetMs: 0, festivals: [] },
+      [{ type: 8, period: 4001, startTime: now - 30, endTime: now + 300 }]);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].name, '补给达标');
+    assert.deepEqual(entries[0].taskKeys, []);
+    assert.equal(activityAutomationControl({ id: 'weekly:8:4001:' + (now - 30), weekType: 8 }), null);
+    const settings = defaultSettings();
+    settings.activityAutomation.weekLottery = settings.activityAutomation.weekChip = settings.activityAutomation.weekUnique = true;
+    const calls = [];
+    const reader = { async request(name) {
+      calls.push(name);
+      if (name === 'WeekInfoRequest') return { activityTime: [{ type: 8, period: 4001, startTime: now - 30, endTime: now + 300 }] };
+      throw Error('不应请求 ' + name);
+    } };
+    const output = [];
+    await claimWeekSupply(reader, { tables: {} },
+      { getSettings: () => settings, enabled: () => true, ledger: ledger('supply8'), report: row => output.push(row) });
+    assert.deepEqual(calls, ['WeekInfoRequest']);
+    assert(output.some(row => row.skipped && /当前没有开放的/.test(row.reason)));
+  });
+
+  await test('新版日常任务 1018：指引到最高收益订单挂机，20 级门槛与体力进度可见', async () => {
+    assert.equal(TASK_TITLES[1018], '家园工坊消耗体力');
+    const driver = DAILY_DRIVERS[1018];
+    assert.ok(driver);
+    const config = { tables: { ModuleOpenCfg: { data: [{ moduleId: '家园', playerLevel: 20 }] } } };
+    const task = { id: 1018, progress: 4, targetProgress: 20, title: '家园工坊消耗体力' };
+    const low = driver.evaluate({ task, config, player: { level: 17 }, settings: defaultSettings() });
+    assert.equal(low.status, 'blocked');
+    assert.match(low.reason, /20 级后开启/);
+    const off = driver.evaluate({ task, config, player: { level: 25 }, settings: defaultSettings() });
+    assert.equal(off.status, 'waiting');
+    assert.match(off.reason, /最高收益订单挂机/);
+    assert.match(off.reason, /剩余 16 点体力/);
+    const settings = defaultSettings();
+    settings.schedule.homelandAuto = true;
+    const on = driver.evaluate({ task, config, player: { level: 25 }, settings });
+    assert.equal(on.status, 'waiting');
+    assert.match(on.reason, /自动消耗体力完成/);
+    assert.match(on.reason, /还需 16 点/);
+    assert.equal(driver.evaluate({ task: { ...task, progress: 20 }, config, player: { level: 25 }, settings }).status, 'done');
+
+    const resetAt = Math.floor(Date.now() / 1000) + 3600;
+    const client = { serverClockOffsetMs: 0, async request(name) {
+      if (name === 'DailyTaskInfoRequest') return { dailyTask: [task], dailyResetTime: resetAt,
+        dailyActivity: 0, weeklyActivity: 0, dailyRewardClaimed: [], weeklyRewardClaimed: [] };
+      assert.equal(name, 'AllResourceRequest');
+      return { list: [] };
+    } };
+    const survey = await surveyDailies(client, {}, { config, player: { level: 25 }, settings, probeGift: false,
+      includeCard: () => false, allowRecruitTickets: false });
+    assert.equal(survey.tasks.length, 1);
+    assert.equal(survey.tasks[0].task.title, '家园工坊消耗体力');
+    assert.equal(survey.tasks[0].status, 'waiting');
+    assert.match(survey.tasks[0].reason, /还需 16 点/);
   });
 
   await test('每日礼包总开关统一覆盖旧罗盘礼包路径，罗盘玩法保持独立', async () => {

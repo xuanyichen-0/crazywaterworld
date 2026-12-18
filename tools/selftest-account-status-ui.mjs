@@ -102,6 +102,7 @@ function fixture(rows = [
     const refreshManualWorld = () => env.effects.push('world');
     const refreshActivities = () => env.effects.push('activities');
     const refreshStages = () => env.effects.push('stages');
+    const refreshRotation = () => env.effects.push('rotation');
     const refreshLoop = () => { loopAccount = current; renderHostingControl(); env.effects.push('loop'); };
     consoleStore.subscribe((state, previous) => {
       const data = state.gameByAccount[state.currentAccountId]?.overview;

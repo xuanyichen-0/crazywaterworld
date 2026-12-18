@@ -20,6 +20,15 @@ export const EXTENDED_DEFAULTS = {
   silicon: { enabled: false, dailyRewardLimit: 0, windows: [],
     pursuitMinutes: 10, fleets: [1, 2, 3].map(id => siliconFleetDefaults(id + '远征船')) },
   heroRaid: { enabled: false, challenge: false, retryTimes: 10, orders: false, lottery: false, rewards: false },
+  // 远征副本：默认全部关闭；只走免费动作（扫荡/挑战/选增益/最终奖励），不做钻石扫荡。
+  expedition: { enabled: false, sweep: false, challenge: false, finalReward: false, freePass: false,
+    challengeStopOnHeroDeath: false, challengeMinTeamHpPct: 0 },
+  // 英雄补给自动化：默认全部关闭；生产用超过保留量的垃圾袋，合成只合成到目标等级，穿戴复用补给拼图求解。
+  supplyAuto: { enabled: false, scanIntervalMinutes: 10,
+    produce: false, produceBags: [], reserves: { 普通: 0, 优秀: 0, 稀有: 0, 史诗: 0, 传说: 0 },
+    claimSenior: false,
+    puzzle: false, autoEdit: false, heroIds: [], excludedAttributes: [],
+    minLevel: 0, autoCompose: false, composeTargetLevel: 0, retainMinLevel: 0, retainMaxLevel: 0 },
 };
 const int = (max = 1000000000, min = 0) => ({ kind: 'number', min, max });
 const list = (max = 100) => ({ kind: 'list', max });
@@ -37,6 +46,13 @@ export const EXTENDED_CONSTRAINTS = {
   'guildShip.mode': choice('redFirst', 'mediumLarge', 'full', 'small', 'mediumSmall'),
   'guildShip.redStartTime': { kind: 'time' },
   'guildFort.materials': list(), 'guildFort.blockedMaterials': list(), 'guildFort.reserve': int(), 'guildFort.dailyLimit': int(),
+  'expedition.challengeMinTeamHpPct': int(100),
+  'supplyAuto.scanIntervalMinutes': int(1440, 1),
+  'supplyAuto.produceBags': list(20), 'supplyAuto.heroIds': list(100), 'supplyAuto.excludedAttributes': list(50),
+  'supplyAuto.reserves.普通': int(), 'supplyAuto.reserves.优秀': int(), 'supplyAuto.reserves.稀有': int(),
+  'supplyAuto.reserves.史诗': int(), 'supplyAuto.reserves.传说': int(),
+  'supplyAuto.minLevel': int(20), 'supplyAuto.composeTargetLevel': int(20),
+  'supplyAuto.retainMinLevel': int(20), 'supplyAuto.retainMaxLevel': int(20),
   'silicon.dailyRewardLimit': int(10000), 'silicon.windows': list(10),
   'silicon.pursuitMinutes': int(15),
   'silicon.fleets': { kind: 'siliconFleets' },

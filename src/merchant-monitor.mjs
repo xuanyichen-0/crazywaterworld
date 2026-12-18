@@ -44,8 +44,11 @@ export function watchMerchant(client) {
       }
     } else if (name === 'SCTradeCityReport') {
       if (positive(body?.cityId) && (body.cityId === cityId || ports.has(body.cityId))) invalidate('已知港口商情已变化');
-    } else if (name === 'SCAllActivity' && eventKey(body?.trade) !== eventKey(event)) {
-      event = body?.trade ? { period: body.trade.period, startTime: body.trade.startTime, endTime: body.trade.endTime } : null;
+    // SCAllActivity.trade 常为空，那只表示「没带期次信息」，不代表活动结束。
+    // 只有明确收到期次才比较，否则每次活动目录推送都会把已有监控状态清空。
+    } else if ((name === 'SCAllActivity' || name === 'SCTradeOpen') && body?.trade
+      && eventKey(body.trade) !== eventKey(event)) {
+      event = { period: body.trade.period, startTime: body.trade.startTime, endTime: body.trade.endTime };
       cityId = null; destination = null; market = null; ports.clear(); inboundShips.clear(); priorityAt = 0;
       invalidate('海商王活动期次或时间已变化');
     }

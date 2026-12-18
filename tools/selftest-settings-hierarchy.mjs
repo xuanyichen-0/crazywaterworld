@@ -15,7 +15,7 @@ function fixture({ navigation = false } = {}) {
     constructor(tagName = 'div', className = '', text = '') {
       this.tagName = tagName.toUpperCase(); this.className = className; this.textContent = text;
       this.children = []; this.parentElement = null; this.dataset = {}; this.attributes = new Map();
-      this.hidden = false; this.disabled = false; this.valid = true;
+      this.hidden = false; this.disabled = false; this.valid = true; this.style = {};
       this.classList = {
         contains: name => this.className.split(' ').includes(name),
         add: (...names) => { this.className = [...new Set([...this.className.split(' '), ...names])].join(' '); },
@@ -81,11 +81,13 @@ function fixture({ navigation = false } = {}) {
     const current = 'hierarchy-fixture';
     const document = {
       get activeElement() { return env.focused; },
+      getElementById(id) { return env.nodes.get(id) ?? null; },
       querySelectorAll(selector) {
         return [...env.nodes.values()].filter(node => !node.parentElement).flatMap(node => node.querySelectorAll(selector));
       },
     };
     const closeHelpTip = () => {};
+    const call = async () => ({ rows: [] });
     const location = { get hash() { return env.hash; } };
     const history = { replaceState(state, title, hash) { env.hash = hash; } };
     const clear = node => { for (const child of [...node.children]) child.remove(); return node; };
@@ -144,7 +146,7 @@ function test(name, run) { run(); passed++; console.log('通过：' + name); }
 test('军备竞赛主项平铺且参数可展开收起，全天参与与积分模式保留目标', () => {
   const f = fixture({ navigation: true }); f.renderPage();
   f.env.hash = '#config-group-weekly-activities'; f.applyHash();
-  assert.equal(f.editor.category, 'daily');
+  assert.equal(f.editor.category, 'activity');
   assert(visible(f.env.node('config-group-weekly-activities')));
   const group = f.editor.groups.get('weekly-activities');
   assert.equal(group.title, '军备竞赛');
@@ -203,13 +205,13 @@ test('军备竞赛主项平铺且参数可展开收起，全天参与与积分�
   f.errors({ message: '目标积分无效', fields: { 'weeklyActivity.petScore': '请填正整数目标积分' } });
   assert(visible(score.node)); assert.equal(f.env.focused, score.control);
   f.env.hash = '#config-group-military-week'; f.applyHash();
-  assert.equal(f.editor.selectedGroups.daily, 'weekly-activities');
+  assert.equal(f.editor.selectedGroups.activity, 'weekly-activities');
 });
 
 test('英雄、藏品、装备各有唯一设置入口，原有分组书签指向新分类', () => {
   const f = fixture({ navigation: true }); f.renderPage();
   const categories = {
-    heroes: ['heroes', 'hero-recruit', 'appointments'],
+    heroes: ['heroes', 'hero-recruit', 'appointments', 'supplyAuto'],
     antique: ['antique', 'antique-recruit'],
     equipment: ['forge'],
   };
@@ -503,7 +505,7 @@ test('自动挑战阵容位于推关与试炼对应开关下，仍可配置且�
   assert.equal(fields[trials + 1].parent, 'progression.trials');
   f.editor.draft.progression.mainline = true;
   f.editor.draft.progression.trials = true;
-  f.renderPage(); f.activate('world'); f.activateGroup('progression');
+  f.renderPage(); f.activate('play'); f.activateGroup('progression');
   f.expand('progression.mainline','progression.trials');
   const section = f.env.node('config-group-progression');
   for (const key of ['lineups.mainlinePresetId', 'lineups.trialPresets']) {
@@ -731,17 +733,21 @@ test('世界Boss领奖只在世界分组出现，首战派遣与领奖独立控�
   assert(visible(reward.node), '关闭首战后领奖仍可编辑');
   const ids = [...f.editor.groups.values()].filter(item => item.category === 'daily').map(item => item.id);
   const daily = ids.indexOf('daily-actions');
-  assert.deepEqual(ids.slice(daily - 2, daily + 3), ['league', 'arena', 'daily-actions', 'discount-shop', 'ad-rewards']);
-  assert.deepEqual(f.editor.groups.get('arena').fields.map(field => field.key), ['schedule.arena', 'arena.challengeHigher', 'arena.challengeLimit', 'arena.target', 'arena.maxPowerRatio', 'arena.fallbackWeakest', 'arena.sweepLower', 'arena.sweepLimit', 'arena.claimTask']);
+  assert.deepEqual(ids.slice(daily, daily + 3), ['daily-actions', 'discount-shop', 'ad-rewards']);
+  // 积分赛与竞技场已归入「玩法」分类，位于推关与试炼之前。
+  const playIds = [...f.editor.groups.values()].filter(item => item.category === 'play').map(item => item.id);
+  assert.deepEqual(playIds, ['league', 'arena', 'progression', 'expedition']);
+  assert(!f.editor.groups.has('daily-challenges'), '远征自动化不应再生成旧的“挑战”动态分组');
+  assert.deepEqual(f.editor.groups.get('arena').fields.map(field => field.key), ['schedule.arena', 'arena.challengeHigher', 'arena.challengeLimit', 'arena.target', 'arena.maxPowerRatio', 'arena.fallbackWeakest', 'arena.sweepLower', 'arena.sweepLimit', 'arena.buyTicket', 'arena.buyTicketLimit', 'arena.claimTask']);
   assert.deepEqual(f.editor.groups.get('league').fields.map(field => field.key),
-    ['schedule.leagueChallenge', 'league.maxPowerRatio', 'league.dailyBattleLimit', 'league.claimTask', 'schedule.leagueCollect', 'schedule.leaguePassRewards']);
+    ['schedule.leagueChallenge', 'league.maxPowerRatio', 'league.dailyBattleLimit', 'league.buyTicket', 'league.buyTicketLimit', 'league.claimTask', 'schedule.leagueCollect', 'schedule.leaguePassRewards']);
   for (const [key, owner] of [['dailies.claimTasks', 'rewards'], ['arena.claimTask', 'arena'], ['league.claimTask', 'league'],
     ['schedule.leagueCollect', 'league'], ['schedule.leaguePassRewards', 'league']]) {
     assert.deepEqual([...f.editor.groups.values()].filter(group => group.fields.some(field => field.key === key)).map(group => group.id), [owner]);
   }
   assert(!f.widget('schedule.dailyRewards'), '旧的统一领奖开关不应显示');
   f.env.hash = '#config-group-daily-challenges'; f.applyHash();
-  assert.equal(f.editor.selectedGroups.daily, 'league');
+  assert.equal(f.editor.selectedGroups.play, 'league');
 });
 
 test('所有模块主控与参数在同组，英雄组合主控保留细项，运行安排入口移除', () => {

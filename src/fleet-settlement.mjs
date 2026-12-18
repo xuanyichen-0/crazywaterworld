@@ -343,7 +343,7 @@ export function settleFleetSnapshot(
         ledger.updateKeyDetails(key, { ...d, active: false, releaseReason: reason });
         changes.push({ key, reason });
       } else if (!r.confirmed && home && !fleet.targetGridIdx && !fleet.targetCityId &&
-        !fleet.repairing && !fleet.autoFight?.isOn && (!event || (event.state === 1 && !event.startTime))) {
+        !fleet.repairing && (!event || (event.state === 1 && !event.startTime))) {
         // 旧账本也保存了本机预留时间。给迟到的派遣回报留出与首杀相同的等待窗口。
         const reservedAt = ledger.reservationTime?.(key);
         if (!integer(readStartedAt) || !integer(reservedAt) || reservedAt <= 0 || readStartedAt - reservedAt < 15 * 60_000) continue;

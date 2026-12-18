@@ -1,6 +1,7 @@
 import { shutdownSignals } from './platform/terminal.mjs';
 import { consoleHost } from './console-address.mjs';
 import fs from 'node:fs';
+import path from 'node:path';
 import readline from 'node:readline';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +9,7 @@ import { parseArgs, promisify } from 'node:util';
 import { GameClient } from './client.mjs';
 import { getProtocol as loadProtocol } from './proto.mjs';
 import { createConsole, openBrowser } from './server.mjs';
-import { loadStore, saveStore, pickAccount, removeAccount, setActive, describeAccount, revealAccount, matchingProfile, upsertAccount, ACCOUNTS_PATH, LEGACY_CREDENTIALS_PATH } from './accounts.mjs';
+import { loadStore, saveStore, pickAccount, removeAccount, setActive, describeAccount, revealAccount, matchingProfile, upsertAccount, ACCOUNTS_PATH, LEGACY_CREDENTIALS_PATH, DATA_DIR } from './accounts.mjs';
 import { listWorlds, listGroup, enterWorld, describeRole } from './worlds.mjs';
 import { collectState, summarize, formatState } from './game.mjs';
 import { ACTIONS, listActions, runAction, assertAllowed, buildBody } from './actions.mjs';
@@ -34,6 +35,23 @@ import { createConsoleOutput } from './console-output.mjs';
 import { createResourceUpdater } from './resource-updater.mjs';
 
 let consoleOutput = null;
+
+// 挂机进程不能因为某个后台任务的异步异常直接退出。游戏更新后最常见的
+// ResourceStaleError（配置版本对不上）就是被 void 调用的轮询触发，且没有 catch，
+// Node 22 默认会整进程退出——用户看到的就是「双击后闪一下没了」。
+// 这类异常只记录到 data/errors.log，运行状态与已建立的连接保持不变。
+function installCrashGuard() {
+  const file = path.join(DATA_DIR, 'errors.log');
+  const record = (kind, error) => {
+    const text = '[' + new Date().toISOString() + '] [' + kind + '] ' + (error?.stack || error?.message || String(error));
+    try { fs.appendFileSync(file, text + '\n'); } catch { /* 记录失败也不能影响主流程 */ }
+    try { console.error(text); } catch { /* 输出关闭时忽略 */ }
+  };
+  process.on('unhandledRejection', reason => record('未处理的异步异常', reason));
+  process.on('uncaughtException', error => record('未捕获的异常', error));
+}
+
+installCrashGuard();
 
 async function syncConsoleArt(output) {
   const controller = new AbortController();

@@ -10,8 +10,9 @@ export const isFleetLineupRecord = record => Object.hasOwn(journalTypes, record?
 const clone = value => structuredClone(value);
 const isFleetId = value => typeof value === 'string' && /^[1-9]\d*远征船$/.test(value);
 const zero = value => value == null || value === 0 || value === '0' || value.low === 0 && value.high === 0;
+// autoFight.isOn 只是偏好开关（空闲舰队也为 true），判断「舰队在主城」不能算它。
 const home = fleet => fleet?.state === 1 && fleet.curGridIdx === 0 && zero(fleet.treasureLootUid)
-  && !fleet.chipWar?.rewardTs && !fleet.autoFight?.isOn;
+  && !fleet.chipWar?.rewardTs;
 
 function roleOf(player) {
   const playerId = exactAutomationId(player?.playerId ?? player?.id), worldId = exactAutomationId(player?.worldId);

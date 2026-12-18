@@ -89,17 +89,22 @@ export function giftCodesPage() {
 
 export function overviewPage() {
   return renderToStaticMarkup(<div className="grid gap-3">
-    <Panel title="运行概览" titleAfter={<span id="overview-task-summary" role="status">正在读取运行状态</span>}>
-      <p id="overview-loop-reason" className="runtime-message" hidden />
-      <div id="overview-browser" hidden>
-        <div className="overview-tools">
-          <label className="overview-search"><Search size={16} aria-hidden="true" /><Input id="overview-task-search" type="search" aria-label="搜索功能或原因" placeholder="搜索功能或原因" /></label>
-          <select id="overview-task-filter" aria-label="按运行状态筛选" defaultValue="all"><option value="all">全部功能</option><option value="enabled">已开启</option><option value="issues">需关注</option></select>
-        </div>
-        <div className="overview-columns" aria-hidden="true"><span>功能</span><span>状态</span><span>结果或原因</span></div>
-        <div id="overview-task-groups" role="region" aria-label="功能运行状态" tabIndex={0} />
-        <div id="overview-matches" className="overview-footer" role="status" />
-      </div>
+    <Panel title="世界概览" help="点击城池可查看攻守队列、驻防和可用操作。地图刷新间隔可设为 5–300 秒。" titleAfter={<div className="world-refresh-controls"><Button id="world-map-auto-refresh" size="sm" variant="outline" aria-pressed="true">自动刷新：开</Button><label className="world-refresh-setting">每<input id="world-map-refresh-seconds" aria-label="世界概览刷新秒数" type="number" min="5" max="300" step="1" defaultValue="10" />秒</label></div>}>
+      <div id="world-map-fleets" className="fleet-summary" aria-label="我的舰队" />
+      <p id="world-fleet-speed-feedback" className="dim" role="status" hidden />
+      <details className="world-map-stats"><summary>城战与货轮详情</summary><div id="world-map-wars" /><div id="world-map-treasures" /></details>
+      <details className="world-map-stats"><summary>汽油用量</summary><div id="world-map-resources" /></details>
+      <div className="bar world-map-toolbar"><Button id="world-map-refresh" variant="outline" size="sm">刷新地图</Button><Button id="world-map-pan" variant="outline" size="sm" aria-pressed="false">移动地图</Button><Button id="world-map-reset" variant="outline" size="sm">全图</Button><Button id="world-map-home" variant="outline" size="sm">定位舰队</Button><label htmlFor="world-map-zoom">缩放</label><input id="world-map-zoom" type="range" min="1" max="8" step="0.25" defaultValue="1" /><span id="world-map-time" role="status">尚未读取</span></div>
+      <div id="world-map-layers" className="bar" />
+      <div className="world-map-layout"><div className="world-map-stage">
+        <div id="world-map-scroll" className="world-map-scroll"><svg id="world-map" role="group" aria-label="世界地图" /></div>
+        <dialog id="world-map-detail" className="world-map-detail" aria-labelledby="world-map-target-name" hidden>
+          <div className="world-map-detail-heading"><strong id="world-map-target-name" /><Button id="world-map-detail-close" variant="ghost" size="sm" aria-label="关闭地图详情"><X aria-hidden="true" size={16} /></Button></div>
+          <div id="world-map-target-facts" />
+          <div id="world-map-city-actions" className="world-city-actions" hidden />
+        </dialog>
+      </div><div id="world-map-legend" className="world-map-legend" /><div id="world-map-state-legend" className="world-map-state-legend" /><p className="world-map-help"><span className="for-mouse">点击城池查看详情 · 拖动平移 · Ctrl+滚轮缩放</span><span className="for-touch">轻点城池查看详情 · 点「移动地图」后可单指拖动</span></p></div>
+      <p id="world-map-notes" className="dim" />
     </Panel>
     <section id="merchant-overview" aria-label="海商王" hidden>
       <Panel title="海商王" titleAfter={<div className="world-refresh-controls">
@@ -126,23 +131,6 @@ export function overviewPage() {
         <p id="merchant-intel-notice" className="merchant-caption" role="status" />
       </dialog>
     </section>
-    <Panel title="世界概览" help="点击城池可查看攻守队列、驻防和可用操作。地图刷新间隔可设为 5–300 秒。" titleAfter={<div className="world-refresh-controls"><Button id="world-map-auto-refresh" size="sm" variant="outline" aria-pressed="true">自动刷新：开</Button><label className="world-refresh-setting">每<input id="world-map-refresh-seconds" aria-label="世界概览刷新秒数" type="number" min="5" max="300" step="1" defaultValue="10" />秒</label></div>}>
-      <div id="world-map-fleets" className="fleet-summary" aria-label="我的舰队" />
-      <p id="world-fleet-speed-feedback" className="dim" role="status" hidden />
-      <details className="world-map-stats"><summary>城战与货轮详情</summary><div id="world-map-wars" /><div id="world-map-treasures" /></details>
-      <details className="world-map-stats"><summary>汽油用量</summary><div id="world-map-resources" /></details>
-      <div className="bar world-map-toolbar"><Button id="world-map-refresh" variant="outline" size="sm">刷新地图</Button><Button id="world-map-pan" variant="outline" size="sm" aria-pressed="false">移动地图</Button><Button id="world-map-reset" variant="outline" size="sm">全图</Button><Button id="world-map-home" variant="outline" size="sm">定位舰队</Button><label htmlFor="world-map-zoom">缩放</label><input id="world-map-zoom" type="range" min="1" max="8" step="0.25" defaultValue="1" /><span id="world-map-time" role="status">尚未读取</span></div>
-      <div id="world-map-layers" className="bar" />
-      <div className="world-map-layout"><div className="world-map-stage">
-        <div id="world-map-scroll" className="world-map-scroll"><svg id="world-map" role="group" aria-label="世界地图" /></div>
-        <dialog id="world-map-detail" className="world-map-detail" aria-labelledby="world-map-target-name" hidden>
-          <div className="world-map-detail-heading"><strong id="world-map-target-name" /><Button id="world-map-detail-close" variant="ghost" size="sm" aria-label="关闭地图详情"><X aria-hidden="true" size={16} /></Button></div>
-          <div id="world-map-target-facts" />
-          <div id="world-map-city-actions" className="world-city-actions" hidden />
-        </dialog>
-      </div><div id="world-map-legend" className="world-map-legend" /><div id="world-map-state-legend" className="world-map-state-legend" /><p className="world-map-help"><span className="for-mouse">点击城池查看详情 · 拖动平移 · Ctrl+滚轮缩放</span><span className="for-touch">轻点城池查看详情 · 点「移动地图」后可单指拖动</span></p></div>
-      <p id="world-map-notes" className="dim" />
-    </Panel>
     <Panel title="资源田概览" help="点击卡片查看该类已占田，点「占领」或「换田」查看候选地块。要换田，先在新地块所在行点「替换」，再选择已有地块。" titleAfter={<div className="bar"><a className="inline-link" href="#config-group-resourceFields">资源田配置</a><Button id="resource-fields-refresh" variant="outline" size="sm" disabled>刷新资源田</Button></div>}>
       <section id="resource-fields-overview" aria-label="资源田概览">
         <div className="resource-fields-toolbar"><span id="resource-fields-capacity">连接账号后读取资源田</span><span id="resource-fields-automatic" className="dim" /></div>
@@ -186,6 +174,18 @@ export function overviewPage() {
         <div id="silicon-mines" className="silicon-mines" />
         <p id="silicon-notes" className="dim" />
       </section>
+    </Panel>
+    <Panel title="运行概览" titleAfter={<span id="overview-task-summary" role="status">正在读取运行状态</span>}>
+      <p id="overview-loop-reason" className="runtime-message" hidden />
+      <div id="overview-browser" hidden>
+        <div className="overview-tools">
+          <label className="overview-search"><Search size={16} aria-hidden="true" /><Input id="overview-task-search" type="search" aria-label="搜索功能或原因" placeholder="搜索功能或原因" /></label>
+          <select id="overview-task-filter" aria-label="按运行状态筛选" defaultValue="all"><option value="all">全部功能</option><option value="enabled">已开启</option><option value="issues">需关注</option></select>
+        </div>
+        <div className="overview-columns" aria-hidden="true"><span>功能</span><span>状态</span><span>结果或原因</span></div>
+        <div id="overview-task-groups" role="region" aria-label="功能运行状态" tabIndex={0} />
+        <div id="overview-matches" className="overview-footer" role="status" />
+      </div>
     </Panel>
   </div>)
 }

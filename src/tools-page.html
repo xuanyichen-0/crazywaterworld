@@ -1,0 +1,1255 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>攻略工具箱 · 挂机控制台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🧰%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f4f2; --fg: #1c1c1a; --card: #ffffff; --line: rgba(0,0,0,.10); --muted: #6b7280;
+    --accent: #2563eb; --ok: #15803d; --warn: #b45309; --bad: #b91c1c; --soft: #f3f4f6; --chip: #eef2f7;
+    --shadow: 0 1px 2px rgba(0,0,0,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16161a; --fg: #ececea; --card: #1e1e23; --line: rgba(255,255,255,.10); --muted: #9ca3af;
+      --accent: #60a5fa; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --soft: #26262c; --chip: #2a2a31;
+      --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--fg); font: 14px/1.55 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; padding-bottom: 48px; }
+  a { color: var(--accent); text-decoration: none; }
+  h1 { font-size: 18px; margin: 0; letter-spacing: .02em; }
+  h2 { font-size: 14px; margin: 0 0 10px; font-weight: 650; }
+  h3 { font-size: 13px; margin: 14px 0 6px; font-weight: 650; color: var(--fg); }
+  .topbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--card); position: sticky; top: 0; z-index: 20; }
+  .topbar .sub { color: var(--muted); font-size: 12.5px; }
+  .topbar .grow { flex: 1; }
+  .layout { display: grid; grid-template-columns: 212px minmax(0, 1fr); gap: 16px; max-width: 1220px; margin: 16px auto 0; padding: 0 16px; }
+  aside.nav { position: sticky; top: 62px; align-self: start; max-height: calc(100vh - 80px); overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px; box-shadow: var(--shadow); }
+  .nav-group { margin: 6px 0 10px; }
+  .nav-group-title { font-size: 11.5px; color: var(--muted); padding: 4px 8px; letter-spacing: .06em; }
+  .nav a { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; color: var(--fg); font-size: 13.5px; }
+  .nav a:hover { background: var(--soft); }
+  .nav a.on { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 600; }
+  main { min-width: 0; }
+  .tool { display: none; }
+  .tool.on { display: block; }
+  .tool-head { margin: 2px 0 12px; }
+  .tool-head h2 { font-size: 17px; margin: 0 0 2px; }
+  .tool-head p { margin: 0; color: var(--muted); font-size: 12.5px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; box-shadow: var(--shadow); margin-bottom: 12px; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 14px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .muted { color: var(--muted); font-size: 12.5px; }
+  .field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--muted); }
+  input, select { font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; width: 100%; }
+  input:focus, select:focus { outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent); border-color: var(--accent); }
+  input[type=number] { -moz-appearance: textfield; }
+  button { font: inherit; cursor: pointer; border-radius: 9px; padding: 7px 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); transition: background .15s, border-color .15s; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: transparent; color: #fff; }
+  button.sm { padding: 3px 8px; font-size: 12.5px; border-radius: 7px; }
+  button.ghost { background: transparent; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--chip); font-size: 12.5px; cursor: pointer; user-select: none; }
+  .chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); font-weight: 600; }
+  .chip.rec { border-color: color-mix(in srgb, var(--ok) 55%, transparent); }
+  .chip .cnt { font-size: 11px; opacity: .75; }
+  .chip.static { cursor: default; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .tabs button.on { background: var(--accent); color: #fff; border-color: transparent; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .table-wrap { overflow-x: auto; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 8px 0; }
+  .kpi { background: var(--soft); border-radius: 10px; padding: 8px 10px; }
+  .kpi .k { font-size: 11.5px; color: var(--muted); }
+  .kpi .v { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.3; }
+  .kpi .v.sm { font-size: 14px; }
+  .kpi .s { font-size: 11.5px; color: var(--muted); }
+  .pos { color: var(--ok); } .neg { color: var(--bad); } .flat { color: var(--muted); } .warn { color: var(--warn); }
+  .bar { height: 7px; border-radius: 99px; background: var(--soft); overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: var(--accent); border-radius: 99px; }
+  .bar-row { display: grid; grid-template-columns: 150px minmax(60px, 1fr) 64px; gap: 8px; align-items: center; padding: 4px 0; font-size: 12.5px; }
+  .bar-row .t { text-align: right; font-variant-numeric: tabular-nums; }
+  .bar-row.top .l { font-weight: 700; }
+  .bar-row .track { height: 9px; border-radius: 99px; background: var(--soft); overflow: hidden; }
+  .bar-row .track i { display: block; height: 100%; border-radius: 99px; background: var(--muted); }
+  .bar-row .track i.pos { background: var(--ok); } .bar-row .track i.neg { background: var(--bad); } .bar-row .track i.flat { background: var(--muted); }
+  .note { font-size: 12.5px; color: var(--muted); margin: 4px 0; }
+  .note.warn { color: var(--warn); }
+  .notes { margin: 8px 0 0; padding: 0; list-style: none; }
+  .notes li { font-size: 12.5px; color: var(--muted); padding: 2px 0; }
+  .pill { display: inline-block; padding: 1px 7px; border-radius: 99px; background: var(--chip); font-size: 11.5px; color: var(--muted); margin-left: 4px; }
+  .empty { color: var(--muted); padding: 10px 0; }
+  .err { color: var(--bad); font-size: 13px; }
+  /* 补给 */
+  .supply-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+  .inv-group { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; overflow: hidden; }
+  .inv-head { display: flex; align-items: center; gap: 8px; padding: 7px 10px; background: var(--soft); cursor: pointer; user-select: none; font-size: 13px; }
+  .inv-head b { font-weight: 650; }
+  .inv-head .grow { flex: 1; }
+  .inv-head .fold { color: var(--muted); font-size: 11.5px; }
+  .inv-items { display: grid; grid-template-columns: repeat(auto-fill, minmax(178px, 1fr)); gap: 2px 10px; padding: 8px 10px 10px; }
+  .inv-item { display: flex; align-items: center; gap: 6px; padding: 2px 0; min-width: 0; }
+  .inv-item .nm { flex: 1; min-width: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .inv-item .cnt { width: 22px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 650; }
+  .inv-item.has .nm { font-weight: 650; }
+  .inv-item button { padding: 0; width: 22px; height: 22px; line-height: 1; border-radius: 6px; font-size: 14px; flex: none; }
+  .shape-mini { display: grid; gap: 1px; flex: none; }
+  .shape-mini i { width: 6px; height: 6px; border-radius: 2px; background: transparent; display: block; }
+  .shape-mini i.f { background: var(--sc, #8a94a6); }
+  .dock { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; background: var(--soft); margin: 8px 0; font-size: 13px; }
+  .dock b { font-size: 16px; }
+  .dock.warn { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+  .board-wrap { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start; }
+  .board { display: grid; grid-template-columns: repeat(6, 46px); grid-auto-rows: 46px; gap: 3px; padding: 6px; background: var(--soft); border-radius: 12px; flex: none; }
+  .board .cell { border-radius: 9px; background: var(--card); position: relative; font-size: 9px; color: rgba(255,255,255,.95); display: flex; align-items: center; justify-content: center; font-weight: 700; letter-spacing: -1px; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
+  .board .cell.blocked { background: repeating-linear-gradient(45deg, transparent, transparent 5px, var(--line) 5px, var(--line) 7px); }
+  .board .cell.empty { background: var(--card); }
+  .legend-list { flex: 1; min-width: 190px; }
+  .legend-item { display: flex; align-items: center; gap: 7px; font-size: 12.5px; padding: 2px 0; }
+  .legend-item i { width: 12px; height: 12px; border-radius: 4px; flex: none; }
+  .step-list { margin: 6px 0 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--muted); max-height: 220px; overflow: auto; }
+  .step-list li { padding: 2px 0; border-bottom: 1px dashed var(--line); }
+  .step-list li:last-child { border-bottom: 0; }
+  .acc { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; overflow: hidden; }
+  .acc-head { display: flex; gap: 8px; align-items: center; padding: 8px 10px; background: var(--soft); cursor: pointer; user-select: none; font-weight: 650; font-size: 13px; }
+  .acc-body { padding: 10px 12px; }
+  .acc.closed .acc-body { display: none; }
+  .rw-list { display: flex; flex-wrap: wrap; gap: 5px; }
+  .rw { font-size: 12px; padding: 2px 7px; border-radius: 6px; background: var(--chip); }
+  .rw.hot { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); font-weight: 600; }
+  .rw.gold { background: color-mix(in srgb, #d97706 18%, transparent); color: #b45309; }
+  .tag { display: inline-block; font-size: 11.5px; padding: 1px 6px; border-radius: 6px; background: var(--chip); color: var(--muted); }
+  .table-scroll { max-height: 380px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+  .season-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+  .phase { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+  .phase.urge { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
+  .phase.norm { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+  .hidden { display: none !important; }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    aside.nav { position: static; max-height: none; display: flex; gap: 4px; overflow-x: auto; padding: 8px; }
+    .nav-group { display: flex; gap: 4px; margin: 0; align-items: center; }
+    .nav-group-title { display: none; }
+    .nav a { white-space: nowrap; }
+    .supply-layout { grid-template-columns: 1fr; }
+    .grid3, .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <h1>攻略工具箱</h1>
+  <span class="sub">计算器 · 图鉴 · 速查（本地离线计算，不需要连接游戏）</span>
+  <span class="grow"></span>
+  <a href="/">← 返回挂机控制台</a>
+</div>
+<div class="layout">
+  <aside class="nav" id="tool-nav" aria-label="工具导航"></aside>
+  <main id="tool-main"></main>
+</div>
+<script>
+/*__TOOLS_CALC__*/
+/* ===================== 页面框架 ===================== */
+const TOOLS = [];
+function defineTool(tool) { TOOLS.push(tool); }
+function escHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function qs(sel, root) { return (root || document).querySelector(sel); }
+function qsa(sel, root) { return Array.from((root || document).querySelectorAll(sel)); }
+function htmlToEl(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
+function shapeMini(cells, gw, gh, color) {
+  let out = '<span class="shape-mini" style="--sc:' + color + ';grid-template-columns:repeat(' + gw + ',6px)">';
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) out += '<i class="' + (cells.some(c => c[0] === x && c[1] === y) ? 'f' : '') + '"></i>';
+  return out + '</span>';
+}
+const SHAPE_LIST = supplyShapeList();
+const SHAPE_BY_NAME = Object.fromEntries(SHAPE_LIST.map(s => [s.name, s]));
+function hexToRgb(hex) { const h = hex.replace('#', ''); const v = h.length === 3 ? h.split('').map(c => c + c).join('') : h; return [parseInt(v.slice(0, 2), 16), parseInt(v.slice(2, 4), 16), parseInt(v.slice(4, 6), 16)]; }
+function pieceColor(hex, idx) {
+  const [r, g, b] = hexToRgb(hex);
+  const f = idx % 2 === 0 ? 1 : 0.8;
+  const mix = (v) => Math.round(Math.min(255, Math.max(0, v * f)));
+  return 'rgb(' + mix(r) + ',' + mix(g) + ',' + mix(b) + ')';
+}
+function shadeColor(hex, k) { const [r, g, b] = hexToRgb(hex); const m = v => Math.round(Math.min(255, Math.max(0, v * k))); return 'rgb(' + m(r) + ',' + m(g) + ',' + m(b) + ')'; }
+function num(v, def = 0) { const n = parseFloat(v); return isFinite(n) ? n : def; }
+
+/* ===================== 工具 1：补给系统 ===================== */
+defineTool({
+  id: 'supply', group: '养成计算', label: '补给系统', icon: '🧩',
+  desc: '补给拼图最优摆法求解（按英雄推荐词条加权）+ 合成金币 / 生产期望 / 规则速查',
+  render(root) {
+    root.innerHTML = `
+      <div class="tabs" id="sup-tabs">
+        <button type="button" data-tab="puzzle" class="on">拼图最优摆法</button>
+        <button type="button" data-tab="compose">合成计算</button>
+        <button type="button" data-tab="produce">生产期望</button>
+        <button type="button" data-tab="ref">规则速查</button>
+      </div>
+      <div data-pane="puzzle">
+        <div class="supply-layout">
+          <div>
+            <div class="card">
+              <h2>① 选择英雄（按图鉴推荐词条加权）</h2>
+              <div class="row">
+                <select id="sup-hero" style="flex:1;min-width:160px"></select>
+                <button type="button" class="sm" id="sup-hero-clear">不指定</button>
+              </div>
+              <div class="chips" id="sup-rec" style="margin-top:8px"></div>
+            </div>
+            <div class="card">
+              <h2>② 填写库存：选词条 → 展开星级 → 调整形状数量</h2>
+              <div class="chips" id="sup-traits"></div>
+              <div class="muted" id="sup-trait-info" style="margin:8px 0 6px"></div>
+              <div id="sup-inv"></div>
+              <div class="dock" id="sup-dock"></div>
+              <div class="row">
+                <button type="button" id="sup-clear">清空库存</button>
+                <button type="button" class="primary" id="sup-calc">算最优摆法</button>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="card">
+              <h2>③ 最优摆法</h2>
+              <div id="sup-result"><div class="empty">在左侧选好英雄、填好补给库存，然后点「算最优摆法」。求解按 6×6 盘面、最多 12 件、同词条按星级与推荐顺序加权。</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div data-pane="compose" class="hidden"></div>
+      <div data-pane="produce" class="hidden"></div>
+      <div data-pane="ref" class="hidden"></div>`;
+    const S = supplyData();
+    const state = { tab: 'puzzle', hero: '', curTrait: supplyTraits()[0], inv: {}, fold: {}, result: null };
+    const heroSel = qs('#sup-hero', root);
+    heroSel.innerHTML = '<option value="">不指定英雄（按词条权重）</option>' + S.heroes.map(h => `<option value="${escHtml(h.name)}">${escHtml(h.name)} · ${escHtml(h.quality)} · ${escHtml(h.camp)} · ${escHtml(h.cls)}</option>`).join('');
+    function traitTotal(trait) {
+      let n = 0; const by = state.inv[trait] || {};
+      for (const star of Object.keys(by)) for (const k of Object.keys(by[star])) n += by[star][k] || 0;
+      return n;
+    }
+    function totalPieces() { return supplyTraits().reduce((s, t) => s + traitTotal(t), 0); }
+    function renderTraits() {
+      const rec = supplyRecTraits(state.hero);
+      const traits = supplyTraits();
+      const ordered = rec.filter(t => traits.includes(t)).concat(traits.filter(t => !rec.includes(t)));
+      qs('#sup-traits', root).innerHTML = ordered.map(t => {
+        const n = traitTotal(t);
+        return `<span class="chip ${t === state.curTrait ? 'on' : ''} ${rec.includes(t) ? 'rec' : ''}" data-trait="${escHtml(t)}">${escHtml(t)}${rec.includes(t) ? ' <span class="tag">推荐</span>' : ''}${n ? ` <span class="cnt">×${n}</span>` : ''}</span>`;
+      }).join('');
+      const info = qs('#sup-trait-info', root);
+      info.textContent = `当前词条：${state.curTrait}（权重 ${S.traitWeights[state.curTrait]}；` + (state.hero ? `按 ${state.hero} 推荐位次计分：推荐第 1 位 10 分，依次递减，未推荐 5 分` : '未选英雄：按权重计分') + '）';
+      const recEl = qs('#sup-rec', root);
+      if (!state.hero) recEl.innerHTML = '<span class="muted">未指定英雄：所有词条按通用权重排序。</span>';
+      else if (!rec.length) recEl.innerHTML = '<span class="muted">该英雄暂无推荐词条数据，按通用权重排序。</span>';
+      else recEl.innerHTML = '<span class="muted">推荐词条（按优先级）：</span>' + rec.map((t, i) => `<span class="chip static rec">${i + 1}. ${escHtml(t)}</span>`).join('');
+    }
+    function renderInv() {
+      const stars = S.stars;
+      const byStar = state.inv[state.curTrait] || {};
+      let out = '';
+      stars.forEach((g, gi) => {
+        if (state.fold[g.title] === undefined) state.fold[g.title] = gi >= 2 && g.title !== '传说5星';
+        const folded = state.fold[g.title];
+        let cnt = 0;
+        for (const nm of g.names) cnt += (byStar[g.title] || {})[nm] || 0;
+        out += `<div class="inv-group"><div class="inv-head" data-fold="${escHtml(g.title)}"><b>${escHtml(g.title)}</b><span class="muted">${g.title === '超凡5星' ? '3 格形状' : '4 格形状'}</span><span class="grow"></span>${cnt ? `<span class="tag">已填 ${cnt}</span>` : ''}<span class="fold">${folded ? '▸ 展开' : '▾ 收起'}</span></div>`;
+        if (!folded) {
+          out += '<div class="inv-items">';
+          for (const nm of g.names) {
+            const sh = SHAPE_BY_NAME[nm];
+            if (!sh) continue;
+            const count = (byStar[g.title] || {})[nm] || 0;
+            const legend = g.title.indexOf('传说') === 0 && S.alias[nm];
+            const disp = legend ? S.alias[nm] : nm;
+            const title = legend ? `${nm}（传说显示名：${S.alias[nm]}）` : nm;
+            out += `<div class="inv-item ${count ? 'has' : ''}" title="${escHtml(title)}">${shapeMini(sh.cells, sh.gw, sh.gh, sh.color)}<span class="nm">${escHtml(disp)}</span><button type="button" class="sm" data-step="-1" data-star="${escHtml(g.title)}" data-name="${escHtml(nm)}">−</button><span class="cnt">${count}</span><button type="button" class="sm" data-step="1" data-star="${escHtml(g.title)}" data-name="${escHtml(nm)}">+</button></div>`;
+          }
+          out += '</div>';
+        }
+        out += '</div>';
+      });
+      qs('#sup-inv', root).innerHTML = out;
+      const tot = totalPieces(), max = 12;
+      const dock = qs('#sup-dock', root);
+      if (tot > max) { dock.className = 'dock warn'; dock.innerHTML = `<span>已填 <b>${tot}</b> 件</span><span>盘面最多放 ${max} 件（36 格 ÷ 3），请去掉几件再算</span>`; }
+      else if (tot > 0) { dock.className = 'dock'; dock.innerHTML = `<span>已填 <b>${tot}</b> 件</span><span>还能放 ${max - tot} 件</span>`; }
+      else { dock.className = 'dock'; dock.innerHTML = `<span>已填 <b>0</b> 件</span><span>盘面最多 ${max} 件（6×6 = 36 格）</span>`; }
+    }
+    function renderPuzzle() { renderTraits(); renderInv(); }
+    function renderResult() {
+      const box = qs('#sup-result', root);
+      const r = state.result;
+      if (!r) return;
+      if (r.error) { box.innerHTML = `<div class="err">${escHtml(r.error)}</div>`; return; }
+      if (!r.layout.length) { box.innerHTML = `<div class="empty">${escHtml(r.notes.join(' '))}</div>`; return; }
+      const { rows, cols, blocked } = r.board;
+      const blockSet = new Set((blocked || []).map(b => b[0] + ',' + b[1]));
+      const cellInfo = new Map();
+      const colors = [];
+      r.layout.forEach((it, pi) => {
+        const base = SHAPE_BY_NAME[it.name] ? SHAPE_BY_NAME[it.name].color : '#8a94a6';
+        const col = pieceColor(base, pi);
+        colors.push(col);
+        const set = new Set(it.cells.map(c => c[0] + ',' + c[1]));
+        const starNum = Number((it.star || '').match(/(\d+)/)?.[1] || 0);
+        it.cells.forEach((c, ci) => {
+          cellInfo.set(c[0] + ',' + c[1], {
+            pi, col, cells: it.cells, set,
+            label: ci === 0 && starNum > 0 ? '★'.repeat(starNum) : '',
+            title: `${it.trait} · ${it.star || ''} ${it.name}`,
+          });
+        });
+      });
+      let board = '<div class="board">';
+      for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+        const k = x + ',' + y;
+        if (blockSet.has(k)) { board += '<div class="cell blocked"></div>'; continue; }
+        const info = cellInfo.get(k);
+        if (!info) { board += '<div class="cell empty"></div>'; continue; }
+        const has = (dx, dy) => info.set.has((x + dx) + ',' + (y + dy));
+        const shadow = [];
+        if (!has(0, -1)) shadow.push('inset 0 2px 0 rgba(0,0,0,.32)');
+        if (!has(0, 1)) shadow.push('inset 0 -2px 0 rgba(0,0,0,.32)');
+        if (!has(-1, 0)) shadow.push('inset 2px 0 0 rgba(0,0,0,.32)');
+        if (!has(1, 0)) shadow.push('inset -2px 0 0 rgba(0,0,0,.32)');
+        board += `<div class="cell" title="${escHtml(info.title)}" style="background:${info.col};box-shadow:${shadow.join(',') || 'none'}">${info.label}</div>`;
+      }
+      board += '</div>';
+      const legend = r.layout.map((it, pi) => {
+        const sh = SHAPE_BY_NAME[it.name];
+        return `<div class="legend-item"><i style="background:${colors[pi]}"></i>${shapeMini(sh.cells, sh.gw, sh.gh, colors[pi])}<span>${escHtml(it.star)} · ${escHtml(it.name)} <span class="muted">${escHtml(it.trait)}</span></span></div>`;
+      }).join('');
+      const picks = r.picks.map(p => `<tr><td>${escHtml(p.trait)}</td><td class="num">${p.n}</td><td>${escHtml(p.shapes)}</td></tr>`).join('');
+      box.innerHTML = `
+        <div class="kpis">
+          <div class="kpi"><div class="k">摆放件数</div><div class="v">${r.layout.length}<span class="s"> / ${r.cap} 件</span></div></div>
+          <div class="kpi"><div class="k">占用格子</div><div class="v">${r.cellsUsed}<span class="s"> / ${rows * cols - (blocked || []).length} 格</span></div></div>
+          <div class="kpi"><div class="k">综合得分</div><div class="v">${fmtInt(r.score)}</div><div class="s">星级×100 + 词条分</div></div>
+        </div>
+        <div class="board-wrap"><div>${board}</div><div class="legend-list">${legend}</div></div>
+        <h3>词条统计</h3>
+        <div class="table-wrap"><table><thead><tr><th>词条</th><th class="num">件数</th><th>形状明细</th></tr></thead><tbody>${picks}</tbody></table></div>
+        <ul class="notes">${r.notes.map(n => `<li>· ${escHtml(n)}</li>`).join('')}</ul>`;
+    }
+    root.addEventListener('click', ev => {
+      const tabBtn = ev.target.closest('#sup-tabs button');
+      if (tabBtn) {
+        state.tab = tabBtn.dataset.tab;
+        qsa('#sup-tabs button', root).forEach(b => b.classList.toggle('on', b === tabBtn));
+        qsa('[data-pane]', root).forEach(p => p.classList.toggle('hidden', p.dataset.pane !== state.tab));
+        if (state.tab === 'compose') renderCompose();
+        if (state.tab === 'produce') renderProduce();
+        if (state.tab === 'ref') renderRef();
+        return;
+      }
+      const chip = ev.target.closest('#sup-traits .chip');
+      if (chip) { state.curTrait = chip.dataset.trait; renderPuzzle(); return; }
+      const head = ev.target.closest('.inv-head');
+      if (head) { const t = head.dataset.fold; state.fold[t] = !state.fold[t]; renderInv(); return; }
+      const step = ev.target.closest('.inv-item button[data-step]');
+      if (step) {
+        const { star, name } = step.dataset, delta = Number(step.dataset.step);
+        const trait = state.curTrait;
+        state.inv[trait] = state.inv[trait] || {};
+        state.inv[trait][star] = state.inv[trait][star] || {};
+        const next = Math.max(0, Math.min(99, (state.inv[trait][star][name] || 0) + delta));
+        if (next) state.inv[trait][star][name] = next; else delete state.inv[trait][star][name];
+        renderPuzzle();
+        return;
+      }
+      if (ev.target.closest('#sup-clear')) { state.inv = {}; state.result = null; renderPuzzle(); qs('#sup-result', root).innerHTML = '<div class="empty">已清空库存。</div>'; return; }
+      if (ev.target.closest('#sup-hero-clear')) { state.hero = ''; heroSel.value = ''; state.result = null; renderPuzzle(); return; }
+      if (ev.target.closest('#sup-calc')) {
+        const tot = totalPieces();
+        if (!tot) { state.result = { error: '还没填形状：先在左侧选择词条，给补给形状加上数量。', layout: [], notes: [] }; renderResult(); return; }
+        const btn = ev.target.closest('#sup-calc');
+        btn.disabled = true; btn.textContent = '求解中…';
+        setTimeout(() => {
+          try {
+            state.result = supplyPuzzle({ inv: state.inv, heroName: state.hero, timeLimit: 1500 });
+          } catch (e) { state.result = { error: '求解出错：' + e.message, layout: [], notes: [] }; }
+          btn.disabled = false; btn.textContent = '算最优摆法';
+          renderResult();
+        }, 20);
+      }
+    });
+    heroSel.addEventListener('change', () => { state.hero = heroSel.value; state.result = null; renderPuzzle(); });
+
+    // ---- 合成计算 ----
+    function renderCompose() {
+      const pane = qs('[data-pane="compose"]', root);
+      if (pane.dataset.ready) return;
+      pane.dataset.ready = '1';
+      const ref = TOOLS_DATA.supplyRef;
+      pane.innerHTML = `
+        <div class="card">
+          <h2>补给合成计算：3 件同档补给 + 金币 → 1 件下一档（形状与词条重随）</h2>
+          <div class="muted" style="margin-bottom:8px">填写各档现有数量，选择目标品质档位，自动逐级向上合成并统计金币。数据取自本地配置表（HeroSupplyCfg / HeroSupplyHighComposeCfg）。</div>
+          <div class="grid3" id="sup-compose-inputs">${ref.chain.map((t, i) => `<label class="field">${escHtml(t)}<input type="number" min="0" step="1" data-ci="${i}" value="0"></label>`).join('')}</div>
+          <div class="row" style="margin-top:10px">
+            <label class="field" style="min-width:170px">目标档位
+              <select id="sup-compose-target">${ref.chain.map((t, i) => `<option value="${i}" ${i === ref.chain.length - 1 ? 'selected' : ''}>${escHtml(t)}</option>`).join('')}</select>
+            </label>
+            <button type="button" class="primary" id="sup-compose-calc" style="align-self:flex-end">计算合成</button>
+            <button type="button" id="sup-compose-clear" style="align-self:flex-end">清空</button>
+          </div>
+          <div id="sup-compose-result"></div>
+        </div>`;
+      const calc = () => {
+        const counts = qsa('#sup-compose-inputs input', pane).map(i => Number(i.value) || 0);
+        const target = Number(qs('#sup-compose-target', pane).value) || 0;
+        const r = supplyComposePlan({ counts, targetIndex: target });
+        const rows = r.steps.map(s => `<tr><td>${escHtml(s.from)} ×3 → ${escHtml(s.to)}</td><td class="num">${fmtInt(s.made)} 件</td><td class="num">${fmtInt(s.gold)}</td></tr>`).join('');
+        const left = r.leftovers.filter(x => x.count > 0).map(x => `<span class="chip static">${escHtml(x.tier)} × ${x.count}</span>`).join('') || '<span class="muted">无剩余</span>';
+        qs('#sup-compose-result', pane).innerHTML = `
+          <div class="kpis">
+            <div class="kpi"><div class="k">可合成 ${escHtml(r.targetTier)}</div><div class="v">${fmtInt(r.made)} 件</div></div>
+            <div class="kpi"><div class="k">消耗金币</div><div class="v">${fmtInt(r.gold)}</div></div>
+            <div class="kpi"><div class="k">最高档 3 合 1 重铸</div><div class="v sm">${fmtInt(r.reroll)} 次 · ${fmtInt(r.rerollGold)} 金</div><div class="s">仅目标为超凡5星时列出</div></div>
+          </div>
+          ${rows ? `<div class="table-wrap"><table><thead><tr><th>合成步骤</th><th class="num">产出</th><th class="num">金币</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">现有库存不足以向上合成到目标档位。</div>'}
+          <h3>合成后剩余</h3><div class="chips">${left}</div>`;
+      };
+      pane.addEventListener('click', ev => {
+        if (ev.target.closest('#sup-compose-calc')) calc();
+        if (ev.target.closest('#sup-compose-clear')) { qsa('#sup-compose-inputs input', pane).forEach(i => { i.value = 0; }); qs('#sup-compose-result', pane).innerHTML = ''; }
+      });
+    }
+
+    // ---- 生产期望 ----
+    function renderProduce() {
+      const pane = qs('[data-pane="produce"]', root);
+      if (pane.dataset.ready) return;
+      pane.dataset.ready = '1';
+      const ref = TOOLS_DATA.supplyRef;
+      const shardQs = Object.keys(ref.progress.碎片), bagQs = Object.keys(ref.progress.垃圾袋);
+      pane.innerHTML = `
+        <div class="card">
+          <h2>补给生产期望：碎片 / 垃圾袋 → 进度 → 普通生产 + 高级生产</h2>
+          <div class="muted" style="margin-bottom:8px">每 ${ref.params.perProduce} 进度 = 1 次普通生产；每 ${ref.params.seniorEvery} 次普通生产解锁 1 次免费高级生产（需手动使用）。英雄碎片每周合计上限 ${ref.params.weeklyShardCap} 片，垃圾袋不占额度。</div>
+          <h3>投入英雄碎片（本周，按 稀有 → 史诗 → 传说 依次占用 ${ref.params.weeklyShardCap} 片额度）</h3>
+          <div class="grid3">${shardQs.map(q => `<label class="field">${escHtml(q)}碎片（${ref.progress.碎片[q]} 进度/片）<input type="number" min="0" step="1" data-shard="${q}" value="0"></label>`).join('')}</div>
+          <h3>投入垃圾袋（补给材料，不占碎片额度）</h3>
+          <div class="grid3">${bagQs.map(q => `<label class="field">${escHtml(q)}垃圾袋（${ref.progress.垃圾袋[q]} 进度/个）<input type="number" min="0" step="1" data-bag="${q}" value="0"></label>`).join('')}</div>
+          <div class="row" style="margin-top:10px"><button type="button" class="primary" id="sup-produce-calc">计算期望</button><button type="button" id="sup-produce-clear">清空</button></div>
+          <div id="sup-produce-result"></div>
+        </div>
+        <div class="card">
+          <h2>产出概率</h2>
+          <div class="grid2">
+            <div><h3>普通生产（每次）</h3><table><tbody>${ref.production.normal.map(r => `<tr><td>${r.p * 100}%</td><td>${r.count} × ${escHtml(r.tier)}</td><td class="num">期望 ${(r.p * r.count * ref.scores[r.tier]).toFixed(2)} 分</td></tr>`).join('')}<tr><td colspan="2"><b>期望积分</b></td><td class="num"><b>${ref.production.normal.reduce((s, r) => s + r.p * r.count * ref.scores[r.tier], 0).toFixed(1)}</b></td></tr></tbody></table></div>
+            <div><h3>高级生产（每 10 次普通生产赠 1 次）</h3><table><tbody>${ref.production.senior.map(r => `<tr><td>${r.p * 100}%</td><td>${r.count} × ${escHtml(r.tier)}</td><td class="num">期望 ${(r.p * r.count * ref.scores[r.tier]).toFixed(2)} 分</td></tr>`).join('')}<tr><td colspan="2"><b>期望积分</b></td><td class="num"><b>${ref.production.senior.reduce((s, r) => s + r.p * r.count * ref.scores[r.tier], 0).toFixed(1)}</b></td></tr></tbody></table></div>
+          </div>
+        </div>`;
+      const calc = () => {
+        const shards = {}, bags = {};
+        qsa('[data-shard]', pane).forEach(i => { shards[i.dataset.shard] = Number(i.value) || 0; });
+        qsa('[data-bag]', pane).forEach(i => { bags[i.dataset.bag] = Number(i.value) || 0; });
+        const r = supplyProductionPlan({ shards, bags });
+        const pieceRows = Object.keys(r.pieces).sort((a, b) => TOOLS_DATA.supplyRef.chain.indexOf(a) - TOOLS_DATA.supplyRef.chain.indexOf(b)).map(t => `<tr><td>${escHtml(t)}</td><td class="num">${r.pieces[t].toFixed(2)} 件</td><td class="num">${(TOOLS_DATA.supplyRef.scores[t] || 0)} 分/件</td></tr>`).join('');
+        qs('#sup-produce-result', pane).innerHTML = `
+          <div class="kpis">
+            <div class="kpi"><div class="k">总进度</div><div class="v">${fmtInt(r.progress)}</div><div class="s">碎片占用 ${r.usedShards}/${TOOLS_DATA.supplyRef.params.weeklyShardCap} 片</div></div>
+            <div class="kpi"><div class="k">普通生产</div><div class="v">${fmtInt(r.normal)} 次</div><div class="s">余 ${r.restProgress} 进度</div></div>
+            <div class="kpi"><div class="k">高级生产</div><div class="v">${fmtInt(r.senior)} 次</div><div class="s">再 ${r.nextSenior} 次普通生产解锁下一次</div></div>
+            <div class="kpi"><div class="k">期望积分</div><div class="v">${fmtInt(Math.round(r.points))}</div><div class="s">普通 ${r.expNormal.toFixed(1)}/次 · 高级 ${r.expSenior.toFixed(1)}/次</div></div>
+          </div>
+          <h3>期望产出（按概率加权）</h3>
+          ${pieceRows ? `<div class="table-wrap"><table><thead><tr><th>档位</th><th class="num">期望件数</th><th class="num">单件积分</th></tr></thead><tbody>${pieceRows}</tbody></table></div>` : '<div class="empty">还没有投入材料。</div>'}
+          ${r.shardTotal > TOOLS_DATA.supplyRef.params.weeklyShardCap ? `<div class="note warn">输入碎片共 ${r.shardTotal} 片，超过每周 ${TOOLS_DATA.supplyRef.params.weeklyShardCap} 片上限，已按上限计入。</div>` : ''}
+          ${r.parts.length ? `<h3>进度来源</h3><div class="chips">${r.parts.map(p => `<span class="chip static">${escHtml(p.name)} ×${p.count} → +${p.progress}</span>`).join('')}</div>` : ''}`;
+      };
+      pane.addEventListener('click', ev => {
+        if (ev.target.closest('#sup-produce-calc')) calc();
+        if (ev.target.closest('#sup-produce-clear')) { qsa('input', pane).forEach(i => { i.value = 0; }); qs('#sup-produce-result', pane).innerHTML = ''; }
+      });
+    }
+
+    // ---- 规则速查 ----
+    function renderRef() {
+      const pane = qs('[data-pane="ref"]', root);
+      if (pane.dataset.ready) return;
+      pane.dataset.ready = '1';
+      const ref = TOOLS_DATA.supplyRef;
+      pane.innerHTML = `
+        <div class="card">
+          <h2>解锁与生产规则</h2>
+          <ul class="notes" style="color:var(--fg)">
+            <li>· 解锁：S4 赛季起且玩家等级 61 级，建造建筑「垃圾回收厂」（建筑类型「补给厂」）。</li>
+            <li>· 每 ${ref.params.perProduce} 进度进行 1 次普通生产，不足 100 的余数保留；每 ${ref.params.seniorEvery} 次普通生产解锁 1 次免费高级生产，高级生产需手动点击，不会自动领取。</li>
+            <li>· 英雄碎片每周合计最多投入 ${ref.params.weeklyShardCap} 片（稀有 / 史诗 / 传说共用额度），垃圾袋不占额度。</li>
+            <li>· 合成：3 件同品质同星级补给 + 金币 → 1 件下一档；形状与高级属性全部重随；已装备的补给需先卸下。</li>
+            <li>· 超凡 5 星 3 格补给可继续 3 合 1（${fmtInt(ref.params.rerollGold)} 金币），产物仍是超凡 5 星，只重随高级属性与形状。</li>
+            <li>· 英雄补给背包 6×6 共 36 格：史诗 4 星～超凡 4 星每件占 4 格，超凡 5 星占 3 格。</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h2>合成路线与金币</h2>
+          <div class="table-wrap"><table><thead><tr><th>合成</th><th class="num">金币</th><th class="num">单件积分</th></tr></thead><tbody>
+          ${ref.routes.map(r => { const to = r.to.split(' ')[0]; return `<tr><td>${escHtml(r.from)} → ${escHtml(r.to)}（3 合 1）</td><td class="num">${fmtInt(r.gold)}</td><td class="num">${fmtInt(ref.scores[to] || '')}</td></tr>`; }).join('')}
+          </tbody></table></div>
+        </div>
+        <div class="card">
+          <h2>进度换算</h2>
+          <div class="grid2">
+            <div><h3>英雄碎片（每片进度）</h3><table><tbody>${Object.entries(ref.progress.碎片).map(([k, v]) => `<tr><td>${escHtml(k)}英雄碎片</td><td class="num">+${v} 进度</td></tr>`).join('')}</tbody></table></div>
+            <div><h3>垃圾袋 / 补给材料（每个进度）</h3><table><tbody>${Object.entries(ref.progress.垃圾袋).map(([k, v]) => `<tr><td>${escHtml(k)}垃圾袋</td><td class="num">+${v} 进度</td></tr>`).join('')}</tbody></table></div>
+          </div>
+        </div>`;
+    }
+    renderPuzzle();
+  }
+});
+/* ===================== 工具 2：英雄升星 ===================== */
+defineTool({
+  id: 'star', group: '养成计算', label: '英雄升星', icon: '⭐',
+  desc: '英雄升星 / 技能升级消耗：从当前星级到目标星级所需英雄碎片与螺丝，含逐级明细',
+  render(root) {
+    const opts = starLevelOptions();
+    root.innerHTML = `<div class="card">
+      <div class="grid3">
+        <label class="field">当前等级<select id="st-from">${opts.map((o, i) => `<option value="${i}" ${i === 0 ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
+        <label class="field">目标等级<select id="st-to">${opts.map((o, i) => `<option value="${i}" ${i === 50 ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
+        <div class="field">快捷目标（从 0星-0 起）<div class="row" id="st-quick">${[['1星-0', 5], ['3星-0', 15], ['5星-0', 25], ['8星-0', 40], ['10星', 50]].map(([l, i]) => `<button type="button" class="sm" data-q="${i}">${l}</button>`).join('')}</div></div>
+      </div>
+      <div class="row" style="margin-top:10px"><button type="button" class="primary" id="st-calc">计算消耗</button><span class="muted">0星-0 → 10星 满级共 50 段</span></div>
+      <div id="st-result"></div>
+    </div>`;
+    const fromSel = qs('#st-from', root), toSel = qs('#st-to', root);
+    let last = null;
+    function calc() {
+      const r = calcStarUp(Number(fromSel.value), Number(toSel.value));
+      const box = qs('#st-result', root);
+      if (r.error) { box.innerHTML = `<div class="err" style="margin-top:8px">${escHtml(r.error)}</div>`; return; }
+      last = r;
+      box.innerHTML = `
+        <div class="kpis">
+          <div class="kpi"><div class="k">英雄碎片</div><div class="v">${fmtInt(r.totalFrag)}</div><div class="s">${escHtml(r.from)} → ${escHtml(r.to)}</div></div>
+          <div class="kpi"><div class="k">螺丝</div><div class="v">${fmtInt(r.totalScrew)}</div><div class="s">共 ${r.steps.length} 段</div></div>
+        </div>
+        <div class="row" style="margin-bottom:6px"><button type="button" class="sm" id="st-copy">复制明细</button></div>
+        <div class="table-wrap"><table><thead><tr><th>#</th><th>升级</th><th class="num">英雄碎片</th><th class="num">螺丝</th></tr></thead><tbody>
+        ${r.steps.map((s, i) => `<tr><td>${i + 1}</td><td>${escHtml(s.from)} → ${escHtml(s.to)}</td><td class="num">${fmtInt(s.frag)}</td><td class="num">${fmtInt(s.screw)}</td></tr>`).join('')}
+        </tbody></table></div>`;
+    }
+    root.addEventListener('click', ev => {
+      if (ev.target.closest('#st-calc')) calc();
+      const q = ev.target.closest('#st-quick button');
+      if (q) { fromSel.value = '0'; toSel.value = q.dataset.q; calc(); }
+      if (ev.target.closest('#st-copy') && last) {
+        let txt = '疯狂水世界·英雄升星计算器\n当前等级：' + last.from + '\n目标等级：' + last.to + '\n总消耗：英雄碎片 ' + last.totalFrag + '，螺丝 ' + last.totalScrew + '\n\n升级明细（共 ' + last.steps.length + ' 段）：\n';
+        last.steps.forEach((s, i) => { txt += (i + 1) + '. ' + s.from + ' → ' + s.to + '：碎片×' + s.frag + '，螺丝×' + s.screw + '\n'; });
+        navigator.clipboard?.writeText(txt).then(() => { const b = qs('#st-copy', root); if (b) { b.textContent = '已复制'; setTimeout(() => { if (b) b.textContent = '复制明细'; }, 1200); } }).catch(() => {});
+      }
+    });
+    fromSel.addEventListener('change', calc); toSel.addEventListener('change', calc);
+    calc();
+  }
+});
+
+/* ===================== 工具 3：专武升级 ===================== */
+defineTool({
+  id: 'weapon', group: '养成计算', label: '专武升级', icon: '⚔️',
+  desc: '传说 / 超凡专武升级材料：选择当前与目标等级（0~100），汇总各级专武合金消耗',
+  render(root) {
+    const lvOpts = Array.from({ length: 101 }, (_, i) => `<option value="${i}">${i} 级</option>`).join('');
+    root.innerHTML = `<div class="card">
+      <div class="tabs" id="wp-tabs"><button type="button" data-tab="legend" class="on">传说专武</button><button type="button" data-tab="t3">超凡专武</button></div>
+      <div class="grid3">
+        <label class="field">当前等级<select id="wp-from">${lvOpts}</select></label>
+        <label class="field">目标等级<select id="wp-to">${lvOpts}</select></label>
+        <div class="field">快捷目标（从 0 级起）<div class="row" id="wp-quick">${[20, 40, 60, 80, 100].map(v => `<button type="button" class="sm" data-q="${v}">${v} 级</button>`).join('')}</div></div>
+      </div>
+      <div class="row" style="margin-top:10px"><button type="button" class="primary" id="wp-calc">计算消耗</button></div>
+      <div id="wp-result"></div>
+    </div>`;
+    const fromSel = qs('#wp-from', root), toSel = qs('#wp-to', root);
+    let tab = 'legend';
+    toSel.value = '100';
+    function calc() {
+      const a = Number(fromSel.value), b = Number(toSel.value);
+      const box = qs('#wp-result', root);
+      let r, items;
+      if (tab === 'legend') { r = calcWeaponLegend(a, b); items = [['初级专武合金', r.basic], ['中级专武合金', r.mid], ['高级专武合金', r.high]]; }
+      else { r = calcWeaponT3(a, b); items = [['中级专武合金', r.mid], ['高级专武合金', r.high], ['特级专武合金', r.special]]; }
+      if (r.error) { box.innerHTML = `<div class="err" style="margin-top:8px">${escHtml(r.error)}</div>`; return; }
+      box.innerHTML = `<div class="kpis">${items.map(([n, v]) => `<div class="kpi"><div class="k">${n}</div><div class="v">${fmtInt(v)}</div></div>`).join('')}<div class="kpi"><div class="k">跨越等级</div><div class="v">${r.levels}</div><div class="s">${a} 级 → ${b} 级</div></div></div>`;
+    }
+    qs('#wp-tabs', root).addEventListener('click', ev => {
+      const b = ev.target.closest('button[data-tab]'); if (!b) return;
+      tab = b.dataset.tab; qsa('#wp-tabs button', root).forEach(x => x.classList.toggle('on', x === b)); calc();
+    });
+    root.addEventListener('click', ev => {
+      if (ev.target.closest('#wp-calc')) calc();
+      const q = ev.target.closest('#wp-quick button');
+      if (q) { fromSel.value = '0'; toSel.value = q.dataset.q; calc(); }
+    });
+    fromSel.addEventListener('change', calc); toSel.addEventListener('change', calc);
+    calc();
+  }
+});
+
+/* ===================== 工具 4：英雄经验 ===================== */
+defineTool({
+  id: 'heroexp', group: '养成计算', label: '英雄经验', icon: '📈',
+  desc: '英雄 1~500 级经验表查询：当前等级 → 目标等级所需经验、占总表比例，可展开逐级经验表',
+  render(root) {
+    root.innerHTML = `<div class="card">
+      <div class="grid3">
+        <label class="field">当前等级（1~500）<input type="number" id="he-from" min="1" max="500" step="1" value="1"></label>
+        <label class="field">目标等级（1~500）<input type="number" id="he-to" min="1" max="500" step="1" value="500"></label>
+        <div class="field">快捷目标<div class="row" id="he-quick">${[100, 200, 300, 400, 450, 500].map(v => `<button type="button" class="sm" data-q="${v}">${v} 级${v === 500 ? '（满级）' : ''}</button>`).join('')}</div></div>
+      </div>
+      <div class="row" style="margin-top:10px"><button type="button" class="primary" id="he-calc">计算经验</button><button type="button" id="he-toggle">展开 1~500 级经验表</button></div>
+      <div id="he-result"></div>
+      <div id="he-table" class="hidden" style="margin-top:10px"><div class="table-scroll"><table><thead><tr><th>等级</th><th class="num">升到下一级所需经验</th><th>简写</th></tr></thead><tbody>${TOOLS_DATA.heroExp.map(([lv, ex]) => `<tr><td>${lv}</td><td class="num">${fmtInt(ex)}</td><td>${fmtExp(ex)}</td></tr>`).join('')}</tbody></table></div></div>
+    </div>`;
+    const fromIn = qs('#he-from', root), toIn = qs('#he-to', root);
+    function calc() {
+      const r = calcHeroExp(Number(fromIn.value), Number(toIn.value));
+      const box = qs('#he-result', root);
+      if (r.error) { box.innerHTML = `<div class="err" style="margin-top:8px">${escHtml(r.error)}</div>`; return; }
+      box.innerHTML = `<div class="kpis">
+        <div class="kpi"><div class="k">所需经验</div><div class="v">${escHtml(fmtExp(r.need))}</div><div class="s">${fmtInt(r.need)}</div></div>
+        <div class="kpi"><div class="k">区间占比</div><div class="v">${r.percent.toFixed(1)}%</div><div class="s">占 1→500 级总经验</div></div>
+        <div class="kpi"><div class="k">区间</div><div class="v sm">Lv.${r.from} → Lv.${r.to}</div><div class="s">共 ${r.to - r.from} 级</div></div>
+      </div><div class="note">按经验表「升到该级所需经验」逐级累加；1 级自带 200 经验，因此 1→500 级为总表减去 200。</div>`;
+    }
+    root.addEventListener('click', ev => {
+      if (ev.target.closest('#he-calc')) calc();
+      const q = ev.target.closest('#he-quick button');
+      if (q) { fromIn.value = 1; toIn.value = q.dataset.q; calc(); }
+      if (ev.target.closest('#he-toggle')) { const t = qs('#he-table', root); t.classList.toggle('hidden'); ev.target.closest('#he-toggle').textContent = t.classList.contains('hidden') ? '展开 1~500 级经验表' : '收起经验表'; }
+    });
+    fromIn.addEventListener('input', calc); toIn.addEventListener('input', calc);
+    calc();
+  }
+});
+
+/* ===================== 工具 5：伤害计算 ===================== */
+defineTool({
+  id: 'damage', group: '养成计算', label: '伤害计算', icon: '💥',
+  desc: '伤害 / 强度模拟：物理与能量、进攻与承伤四种视角，拆解增伤减伤、穿透护甲、命中闪避、暴击暴抗、攻速与冰寒核芯',
+  render(root) {
+    const state = { tab: 'pa', ignore: 0, values: JSON.parse(JSON.stringify(DAMAGE_INITIAL)) };
+    root.innerHTML = `<div class="card">
+      <div class="tabs" id="dm-tabs">${Object.values(DAMAGE_TABS).map(t => `<button type="button" data-tab="${t.key}" class="${t.key === 'pa' ? 'on' : ''}">${t.name}</button>`).join('')}</div>
+      <div class="grid4" id="dm-fields"></div>
+      <div class="row" style="margin-top:10px">
+        <label class="field" id="dm-ignore-wrap" style="min-width:160px">强攻 / 强能（无视护甲或抗性）<select id="dm-ignore">${DAMAGE_IGNORE.map((v, i) => `<option value="${i}">${i === 0 ? '无' : '传说' + (i - 1) + ' ' + v + '%'}</option>`).join('')}</select></label>
+        <label class="field" id="dm-frost-wrap" style="min-width:150px">冰寒核芯（攻速方减速）<select id="dm-frost">${DAMAGE_FROST.map((f, i) => `<option value="${i}">${f.n}${f.slow ? '（减速 ' + f.slow + '%）' : ''}</option>`).join('')}</select></label>
+        <button type="button" class="sm" id="dm-reset" style="align-self:flex-end">恢复默认数值</button>
+      </div>
+    </div>
+    <div class="card" id="dm-result-card"></div>`;
+    function renderFields() {
+      const tab = DAMAGE_TABS[state.tab], mode = tab.mode, isDef = tab.view === 'defense';
+      const raw = state.values[mode];
+      let fields = (isDef ? DAMAGE_FIELDS[mode].def : DAMAGE_FIELDS[mode].atk).slice();
+      if (isDef && mode === 'phys') fields = fields.concat([['spd', '敌方攻速']]);
+      qs('#dm-fields', root).innerHTML = fields.map(([k, label]) => `<label class="field">${escHtml(label)}<input type="number" step="any" data-dk="${k}" value="${raw[k] ?? 0}"></label>`).join('');
+      qs('#dm-ignore-wrap', root).style.display = isDef ? 'none' : '';
+      qs('#dm-frost-wrap', root).style.display = mode === 'phys' ? '' : 'none';
+      qs('#dm-ignore', root).value = String(Math.max(0, DAMAGE_IGNORE.indexOf(state.ignore)));
+      qs('#dm-frost', root).value = String(Math.max(0, DAMAGE_FROST.findIndex(f => f.k === (raw.frost || 'none'))));
+    }
+    function renderResult() {
+      const r = damageReport(state);
+      qs('#dm-result-card', root).innerHTML = `
+        <h2>${escHtml(r.tabName)} · ${escHtml(r.resultLabel)}</h2>
+        <div class="kpis">
+          <div class="kpi" style="grid-column:span 2"><div class="k">${escHtml(r.resultLabel)}</div><div class="v">${escHtml(r.dmgText)}</div><div class="s">约 ${escHtml(r.dmgWan)}（${escHtml(r.hpText)} ${escHtml(r.hpWan)}）</div></div>
+          <div class="kpi"><div class="k">${escHtml(r.killsLab)}</div><div class="v">${escHtml(r.kills)}</div></div>
+        </div>
+        ${r.critText ? `<div class="note">暴击：${escHtml(r.critText)}</div>` : ''}
+        ${r.hitText ? `<div class="note warn">${escHtml(r.hitText)}</div>` : ''}
+        ${r.timeText ? `<div class="note">${escHtml(r.timeText)}</div>` : ''}
+        <h3>计算拆解</h3>
+        <div class="table-wrap"><table><thead><tr><th>乘区</th><th>说明</th><th class="num">系数</th></tr></thead><tbody>
+          ${r.steps.map(s => `<tr><td>${escHtml(s.k)}</td><td>${escHtml(s.m)}</td><td class="num ${s.cls}">${escHtml(s.v)}</td></tr>`).join('')}
+        </tbody></table></div>
+        <h3>边际收益（每项提升） <span class="muted" style="font-weight:400">${escHtml(r.marginHint)}</span></h3>
+        ${r.margins.map(m => `<div class="bar-row ${m.top ? 'top' : ''}"><div class="l">${escHtml(m.label)}</div><div class="track"><i class="${m.cls}" style="width:${m.w.toFixed(1)}%"></i></div><div class="t ${m.cls}">${escHtml(m.text)}</div></div>`).join('')}
+        <div class="note" style="margin-top:8px">${escHtml(r.fxTitle)}</div>`;
+    }
+    function sync() {
+      const tab = DAMAGE_TABS[state.tab], mode = tab.mode;
+      // 切到另一模式时沿用目标的生命/减伤/暴击/暴抗，与原始工具一致
+      renderFields(); renderResult();
+    }
+    qs('#dm-tabs', root).addEventListener('click', ev => {
+      const b = ev.target.closest('button[data-tab]'); if (!b) return;
+      const next = DAMAGE_TABS[b.dataset.tab];
+      const prev = DAMAGE_TABS[state.tab];
+      if (next.mode !== prev.mode) {
+        const src = state.values[prev.mode], dst = state.values[next.mode];
+        dst.hp = src.hp; dst.red = src.red; dst.crit = src.crit; dst.critRes = src.critRes;
+        if (dst.frost === undefined) dst.frost = 'none';
+        state.ignore = 0;
+      }
+      state.tab = next.key;
+      qsa('#dm-tabs button', root).forEach(x => x.classList.toggle('on', x === b));
+      sync();
+    });
+    qs('#dm-fields', root).addEventListener('input', ev => {
+      const inp = ev.target.closest('input[data-dk]'); if (!inp) return;
+      const tab = DAMAGE_TABS[state.tab];
+      state.values[tab.mode][inp.dataset.dk] = inp.value;
+      renderResult();
+    });
+    qs('#dm-ignore', root).addEventListener('change', ev => { state.ignore = DAMAGE_IGNORE[Number(ev.target.value)] || 0; renderResult(); });
+    qs('#dm-frost', root).addEventListener('change', ev => { state.values[DAMAGE_TABS[state.tab].mode].frost = DAMAGE_FROST[Number(ev.target.value)].k; renderResult(); });
+    qs('#dm-reset', root).addEventListener('click', () => { state.values = JSON.parse(JSON.stringify(DAMAGE_INITIAL)); state.ignore = 0; renderFields(); renderResult(); });
+    renderFields(); renderResult();
+  }
+});
+/* ===================== 工具 6：海兽升星 ===================== */
+defineTool({
+  id: 'seastar', group: '养成计算', label: '海兽升星', icon: '🐙',
+  desc: '海兽 0★→5★ 升星石与经验需求，按背包里的升星石 / 红橙紫基因折算缺口',
+  render(root) {
+    const { beasts, tiers } = TOOLS_DATA.seastar;
+    root.innerHTML = `<div class="card">
+      <div class="grid3">
+        <label class="field">海兽（仅展示用）<select id="ss-beast">${beasts.map(b => `<option value="${b.key}">${escHtml(b.name)}</option>`).join('')}</select></label>
+        <label class="field">当前星级<select id="ss-from">${['0★', '1★', '2★', '3★', '4★'].map((l, i) => `<option value="${i}" ${i === 0 ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label class="field">目标星级<select id="ss-to">${['1★', '2★', '3★', '4★', '5★'].map((l, i) => `<option value="${i + 1}" ${i === 4 ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      </div>
+      <h3>背包库存（可选）</h3>
+      <div class="grid4">
+        <label class="field">升星石<input type="number" min="0" id="ss-stone" value="0"></label>
+        <label class="field">红色基因<input type="number" min="0" id="ss-red" value="0"></label>
+        <label class="field">橙色基因<input type="number" min="0" id="ss-orange" value="0"></label>
+        <label class="field">紫色基因<input type="number" min="0" id="ss-purple" value="0"></label>
+      </div>
+      <div class="note">折算：1 红色基因 = ${TOOLS_DATA.seastar.perGene} 升星石，1 橙色基因 = 4800，1 紫色基因 = 19200。</div>
+      <div id="ss-result"></div>
+      <h3>升星消耗表</h3>
+      <div class="table-wrap"><table><thead><tr><th>阶段</th><th class="num">升星石</th><th class="num">海兽经验</th></tr></thead><tbody>${tiers.map((t, i) => `<tr><td>${i}★ → ${i + 1}★</td><td class="num">${t.stones}</td><td class="num">${fmtInt(t.exp)} 万</td></tr>`).join('')}</tbody></table></div>
+    </div>`;
+    function calc() {
+      const r = calcSeastar({ fromStar: Number(qs('#ss-from', root).value), toStar: Number(qs('#ss-to', root).value), stone: qs('#ss-stone', root).value, red: qs('#ss-red', root).value, orange: qs('#ss-orange', root).value, purple: qs('#ss-purple', root).value });
+      const box = qs('#ss-result', root);
+      if (r.error) { box.innerHTML = `<div class="err" style="margin-top:8px">${escHtml(r.error)}</div>`; return; }
+      box.innerHTML = `<div class="kpis">
+        <div class="kpi"><div class="k">升星石总需求</div><div class="v">${r.totalStones}</div><div class="s">${r.fromStar}★ → ${r.toStar}★</div></div>
+        <div class="kpi"><div class="k">海兽经验</div><div class="v">${fmtInt(r.totalExp)} 万</div></div>
+        <div class="kpi"><div class="k">库存折算</div><div class="v">${r.folded} 石</div></div>
+        <div class="kpi"><div class="k">还差</div><div class="v ${r.needStones > 0 ? 'warn' : 'pos'}">${r.needStones} 石</div><div class="s">需红基因 ${fmtInt(r.needRed)} · 橙基因 ${fmtInt(r.needOrange)}</div></div>
+      </div>`;
+    }
+    root.addEventListener('input', calc); root.addEventListener('change', calc);
+    calc();
+  }
+});
+
+/* ===================== 工具 7：藏品计算 ===================== */
+defineTool({
+  id: 'collection', group: '养成计算', label: '藏品计算', icon: '🏺',
+  desc: '藏品升星 / 升级 / 徽章消耗与反向推算：算算升星、升级还差多少材料，现有材料能升到几级',
+  render(root) {
+    const d = TOOLS_DATA.collection;
+    const starOpts = d.starLabels.map((l, i) => `<option value="${i}">${l}</option>`).join('');
+    const lvOpts = (max) => Array.from({ length: max }, (_, i) => `<option value="${i + 1}">Lv.${i + 1}</option>`).join('');
+    root.innerHTML = `<div class="card">
+      <div class="row" style="margin-bottom:8px"><label class="field" style="width:150px">品质<select id="cl-quality"><option>传说</option><option>超凡</option></select></label><span class="muted">超凡藏品使用独立的神魂消耗表</span></div>
+      <h3>正向计算：需要多少材料</h3>
+      <div class="grid4">
+        <label class="field">当前星级<select id="cl-sf">${starOpts}</select></label>
+        <label class="field">目标星级<select id="cl-st">${starOpts}</select></label>
+        <label class="field">当前等级<select id="cl-lf">${lvOpts(200)}</select></label>
+        <label class="field">目标等级<select id="cl-lt">${lvOpts(200)}</select></label>
+        <label class="field">当前徽章等级<select id="cl-mf">${lvOpts(100)}</select></label>
+        <label class="field">目标徽章等级<select id="cl-mt">${lvOpts(100)}</select></label>
+      </div>
+      <div id="cl-result" style="margin-top:10px"></div>
+      <h3>反向推算：现有材料能升到哪</h3>
+      <div class="grid4">
+        <label class="field">起始等级<select id="cl-rsf">${lvOpts(200)}</select></label>
+        <label class="field">现有藏品经验<input type="number" min="0" id="cl-expstock" value="0"></label>
+        <label class="field">起始徽章等级<select id="cl-rmf">${lvOpts(100)}</select></label>
+        <label class="field">现有徽章<input type="number" min="0" id="cl-badgestock" value="0"></label>
+        <label class="field">起始星级<select id="cl-rstar">${starOpts}</select></label>
+        <label class="field">现有碎片<input type="number" min="0" id="cl-shardstock" value="0"></label>
+      </div>
+      <div id="cl-rev" style="margin-top:10px"></div>
+    </div>`;
+    const g = id => qs('#' + id, root);
+    g('cl-st').value = '5'; g('cl-lt').value = '200'; g('cl-mt').value = '100';
+    function update() {
+      const r = calcCollection({
+        quality: g('cl-quality').value, starFrom: g('cl-sf').value, starTo: g('cl-st').value, setFrom: g('cl-lf').value, setTo: g('cl-lt').value,
+        masterFrom: g('cl-mf').value, masterTo: g('cl-mt').value, expStock: g('cl-expstock').value, badgeStock: g('cl-badgestock').value, shardStock: g('cl-shardstock').value,
+        revSetFrom: g('cl-rsf').value, revMasterFrom: g('cl-rmf').value, revStarFrom: g('cl-rstar').value,
+      });
+      const segTable = (segs, labeler) => segs.length ? `<div class="table-wrap" style="margin-top:6px"><table><thead><tr><th>分段</th><th class="num">消耗</th></tr></thead><tbody>${segs.map(s => `<tr><td>${escHtml(labeler(s))}</td><td class="num">${fmtInt(s.subtotal)}</td></tr>`).join('')}</tbody></table></div>` : '';
+      g('cl-result').innerHTML = `<div class="kpis">
+          <div class="kpi"><div class="k">${r.superQ ? '超凡' : '普通'}碎片（升星）</div><div class="v">${fmtInt(r.shardNeed)}</div></div>
+          <div class="kpi"><div class="k">藏品经验（升级）</div><div class="v">${fmtInt(r.expNeed)}</div></div>
+          <div class="kpi"><div class="k">藏品大师徽章</div><div class="v">${fmtInt(r.badgeNeed)}</div></div>
+        </div>
+        ${segTable(r.shardSegs, s => d.starLabels[s.from] + ' → ' + d.starLabels[s.to])}
+        ${segTable(r.expSegs, s => 'Lv' + (s.from + 1) + '–Lv' + s.to + '（' + s.count + ' 级 × ' + fmtInt(s.per) + '）')}
+        ${segTable(r.badgeSegs, s => '徽章 Lv' + (s.from + 1) + '–Lv' + s.to + '（' + s.count + ' 级 × ' + fmtInt(s.per) + '）')}`;
+      g('cl-rev').innerHTML = `<div class="kpis">
+          <div class="kpi"><div class="k">经验可升到</div><div class="v">Lv.${r.expResult.level}</div><div class="s">剩余 ${fmtInt(r.expResult.remaining)}</div></div>
+          <div class="kpi"><div class="k">徽章可升到</div><div class="v">Lv.${r.badgeResult.level}</div><div class="s">剩余 ${fmtInt(r.badgeResult.remaining)}</div></div>
+          <div class="kpi"><div class="k">碎片可升到</div><div class="v">${d.starLabels[r.shardResult.node]}</div><div class="s">剩余 ${fmtInt(r.shardResult.remaining)}</div></div>
+        </div>`;
+    }
+    root.addEventListener('input', update); root.addEventListener('change', update);
+    update();
+  }
+});
+
+/* ===================== 工具 8：装备合成 ===================== */
+defineTool({
+  id: 'equip', group: '养成计算', label: '装备合成', icon: '🛡️',
+  desc: '装备材料合成 / 分解级联计算：蓝色 → 紫色 → 黄色 → 红色，统计可合成件数与各档剩余',
+  render(root) {
+    const colors = TOOLS_DATA.equip;
+    root.innerHTML = `<div class="card">
+      <div class="muted" style="margin-bottom:8px">规则：40 蓝材 → 1 蓝装 → 分解 10 紫材；160 紫材 → 1 紫装 → 分解 40 黄材；400 黄材 → 1 黄装 → 分解 100 红材；800 红材 → 1 红装。每档可填「本档材料」与「万能材料」。</div>
+      <div class="row" style="margin-bottom:10px"><span class="muted">目标装备：</span><div class="tabs" id="eq-target" style="margin:0">${colors.map((c, i) => `<button type="button" data-t="${i}" class="${i === 3 ? 'on' : ''}">${c.emoji} ${c.name}</button>`).join('')}</div></div>
+      <div class="grid4">
+        ${colors.map((c, i) => `<div><h3>${c.emoji} ${c.name}（${c.need} 个合 1 件）</h3><label class="field">${c.name}材料<input type="number" min="0" data-mat="${i}" value="0"></label><label class="field" style="margin-top:6px">万能材料<input type="number" min="0" data-univ="${i}" value="0"></label></div>`).join('')}
+      </div>
+      <div class="row" style="margin-top:10px"><button type="button" class="primary" id="eq-calc">计算合成</button><button type="button" id="eq-clear">清空</button></div>
+      <div id="eq-result"></div>
+    </div>`;
+    let target = 3;
+    function calc() {
+      const inputs = colors.map((c, i) => ({ mat: qs(`[data-mat="${i}"]`, root).value, univ: qs(`[data-univ="${i}"]`, root).value }));
+      const r = calcEquip({ inputs, targetIndex: target });
+      qs('#eq-result', root).innerHTML = `
+        <div class="kpis"><div class="kpi"><div class="k">可合成 ${r.emoji} ${escHtml(r.targetName)}装</div><div class="v">${fmtInt(r.count)} 件</div></div></div>
+        <div class="grid2">
+          <div><h3>各档剩余材料</h3><div class="chips">${r.leftovers.map(x => `<span class="chip static">${x.emoji} ${escHtml(x.name)}剩余 ${fmtInt(x.val)}</span>`).join('')}</div></div>
+          <div><h3>过程明细</h3><div class="table-wrap"><table><tbody>${r.rows.map(x => `<tr><td>${escHtml(x.label)}</td><td class="num">${escHtml(x.val)}</td></tr>`).join('')}</tbody></table></div></div>
+        </div>`;
+    }
+    qs('#eq-target', root).addEventListener('click', ev => { const b = ev.target.closest('button[data-t]'); if (!b) return; target = Number(b.dataset.t); qsa('#eq-target button', root).forEach(x => x.classList.toggle('on', x === b)); calc(); });
+    qs('#eq-calc', root).addEventListener('click', calc);
+    qs('#eq-clear', root).addEventListener('click', () => { qsa('input', root).forEach(i => { i.value = 0; }); qs('#eq-result', root).innerHTML = ''; });
+    calc();
+  }
+});
+
+/* ===================== 工具 9：硅晶计算 ===================== */
+defineTool({
+  id: 'silicon', group: '养成计算', label: '硅晶计算', icon: '💎',
+  desc: '硅晶达标活动推演：背包硅晶折算积分，逐档突破 200 分加工周期，累计达标分反哺轮次奖励',
+  render(root) {
+    const data = TOOLS_DATA.silicon;
+    const tiers = data.PROCESS_TIERS;
+    const labels = { primary: '初级硅晶（1 分）', middle: '中级硅晶（10 分）', high: '高级硅晶（20 分）', quality: '优质硅晶（50 分）', special: '特级硅晶（0 分）' };
+    root.innerHTML = `<div class="card">
+      <h3>背包硅晶数量</h3>
+      <div class="grid4">${Object.keys(labels).map(k => `<label class="field">${labels[k]}<input type="number" min="0" data-cr="${k}" value="0"></label>`).join('')}</div>
+      <h3>当前进度</h3>
+      <div class="grid3">
+        <label class="field">当前加工档位<select id="si-tier">${tiers.map((t, i) => `<option value="${i}">第${i + 1}档（${t.score} 分）</option>`).join('')}</select></label>
+        <label class="field">当前档已累计积分<input type="number" min="0" id="si-score" value="0"></label>
+        <label class="field">达标活动累计积分<input type="number" min="0" id="si-activity" value="0"></label>
+      </div>
+      <div class="row" style="margin-top:10px"><button type="button" class="primary" id="si-calc">开始推演</button><button type="button" id="si-clear">清空</button></div>
+      <div id="si-result"></div>
+    </div>
+    <div class="card">
+      <h2>档位与轮次奖励</h2>
+      <div class="grid2">
+        <div><h3>加工档位（每档奖励 + 反哺积分）</h3><table><tbody>${tiers.map((t, i) => `<tr><td>第${i + 1}档</td><td class="num">${t.score} 分</td><td>${Object.entries(t.reward).map(([k, v]) => data.SILICON_NAMES[k] + '×' + v).join('、')}（反哺 ${Object.entries(t.reward).reduce((s, [k, v]) => s + v * (data.SILICON_PROCESS_VALUE[k] || 0), 0)} 分）</td></tr>`).join('')}</tbody></table></div>
+        <div><h3>达标活动轮次（每 8000 分一轮，最高 40000 分）</h3><table><tbody>${data.ROUND_TIERS.map(t => `<tr><td class="num">${fmtInt(t.score)} 分档</td><td>${Object.entries(t.reward).map(([k, v]) => data.REWARD_NAMES[k] + '×' + v).join('、')}</td></tr>`).join('')}</tbody></table></div>
+      </div>
+    </div>`;
+    qs('#si-calc', root).addEventListener('click', () => {
+      const crystal = {};
+      qsa('[data-cr]', root).forEach(i => { crystal[i.dataset.cr] = Number(i.value) || 0; });
+      const r = simulateSilicon({ crystal, tierIndex: Number(qs('#si-tier', root).value), score: qs('#si-score', root).value, activityScore: qs('#si-activity', root).value });
+      const box = qs('#si-result', root);
+      if (r.error) { box.innerHTML = `<div class="err" style="margin-top:8px">${escHtml(r.error)}</div>`; return; }
+      const rewardList = (obj, map) => Object.entries(obj).filter(([, v]) => v > 0).map(([k, v]) => `<span class="chip static">${escHtml(map[k] || k)} ×${fmtInt(v)}</span>`).join('') || '<span class="muted">无</span>';
+      box.innerHTML = `
+        <div class="kpis" style="margin-top:10px">
+          <div class="kpi"><div class="k">最终累计积分</div><div class="v">${fmtInt(r.finalScore)}</div><div class="s">${escHtml(r.roundInfo)}</div></div>
+          <div class="kpi"><div class="k">当前轮次</div><div class="v">第 ${r.roundNoFinal} 轮</div><div class="s">本轮 ${fmtInt(r.roundScoreFinal)} / 8000（${r.roundPercent}%）</div></div>
+          <div class="kpi"><div class="k">当前档位</div><div class="v sm">${escHtml(r.curTierText)}</div><div class="s">已累计 ${r.tierProgress} / ${r.tierScore}，距下一档 ${r.nextGap}</div></div>
+          <div class="kpi"><div class="k">剩余积分池</div><div class="v">${fmtInt(r.remainPool)}</div></div>
+        </div>
+        <h3>加工档位奖励</h3><div class="chips">${rewardList(r.pReward, SILICON_CRYSTAL_LABELS)}</div>
+        <h3>达标轮次奖励</h3><div class="chips">${rewardList(r.rReward, SILICON_ROUND_LABELS)}</div>
+        <h3>推演结束后的背包（含消耗剩余与奖励）</h3><div class="chips">${Object.entries(r.expected).filter(([, v]) => v > 0).map(([k, v]) => `<span class="chip static">${escHtml(SILICON_CRYSTAL_LABELS[k] || SILICON_ROUND_LABELS[k] || k)} ×${fmtInt(v)}</span>`).join('') || '<span class="muted">无</span>'}</div>
+        <h3>推演明细</h3><ul class="step-list">${r.details.map(d => `<li>${escHtml(d)}</li>`).join('')}</ul>`;
+    });
+    qs('#si-clear', root).addEventListener('click', () => { qsa('input', root).forEach(i => { i.value = 0; }); qs('#si-result', root).innerHTML = ''; });
+  }
+});
+/* ===================== 工具 10：赛季进度 ===================== */
+defineTool({
+  id: 'season', group: '活动与速查', label: '赛季进度', icon: '📊',
+  desc: '查赛季进度：选赛季、填维护倒计时或点选第几天，算出当前第几周、第几天、当期转盘主题与大奖',
+  render(root) {
+    const seasons = TOOLS_DATA.season.seasons;
+    const st = { seasonIndex: 0, weekIndex: 0, prizeIndex: 0, days: '', hours: '', selectedDay: 0 };
+    root.innerHTML = `<div class="card">
+      <div class="tabs" id="se-seasons">${seasons.map((s, i) => `<button type="button" data-si="${i}" class="${i === 0 ? 'on' : ''}">${escHtml(s.label)}</button>`).join('')}</div>
+      <div class="muted" id="se-desc" style="margin-bottom:10px"></div>
+      <div class="grid2">
+        <label class="field">按周次<select id="se-week"></select></label>
+        <label class="field">或按当期大奖<select id="se-prize"></select></label>
+      </div>
+      <h3>当前在第几天（二选一）</h3>
+      <div class="row" style="margin-bottom:8px"><span class="muted">点选：</span><div class="row" id="se-days">${[1, 2, 3, 4, 5, 6, 7].map(d => `<button type="button" class="sm" data-day="${d}">第${d}天</button>`).join('')}</div></div>
+      <div class="grid2">
+        <label class="field">或填本周剩余倒计时：天（0~6）<input type="number" min="0" max="6" id="se-days-in" value=""></label>
+        <label class="field">小时（0~23）<input type="number" min="0" max="23" id="se-hours-in" value=""></label>
+      </div>
+      <div class="row" style="margin-top:10px"><button type="button" class="primary" id="se-calc">查询进度</button></div>
+      <div id="se-result"></div>
+    </div>`;
+    const weekSel = qs('#se-week', root), prizeSel = qs('#se-prize', root);
+    function refreshOptions() {
+      const o = seasonOptions(st.seasonIndex);
+      weekSel.innerHTML = o.weeks.map((w, i) => `<option value="${i}">${escHtml(w)}</option>`).join('');
+      prizeSel.innerHTML = o.prizes.map((p, i) => `<option value="${i}">${escHtml(p)}</option>`).join('');
+      qs('#se-desc', root).textContent = o.season.desc;
+      st.weekIndex = 0; st.prizeIndex = 0;
+    }
+    function calc() {
+      const r = calcSeason({ seasonIndex: st.seasonIndex, weekIndex: st.weekIndex, prizeIndex: st.prizeIndex, days: st.days, hours: st.hours, selectedDay: st.selectedDay });
+      const box = qs('#se-result', root);
+      if (r.error) { box.innerHTML = `<div class="err" style="margin-top:8px">${escHtml(r.error)}</div>`; return; }
+      if (r.pending) { box.innerHTML = `<div class="note" style="margin-top:8px">${escHtml(r.seasonLabel)} · 本周第 ${r.dayInRound} 天。未指定周次/大奖，可先选择「按周次」或「按当期大奖」。</div>`; return; }
+      box.innerHTML = `
+        <div class="kpis" style="margin-top:10px">
+          <div class="kpi"><div class="k">阶段</div><div class="v sm"><span class="phase ${r.phase.indexOf('冲刺') >= 0 ? 'urge' : 'norm'}">${escHtml(r.phase)}</span></div><div class="s">${escHtml(r.seasonLabel)}</div></div>
+          <div class="kpi"><div class="k">赛季第几天</div><div class="v">${r.seasonDay}<span class="s"> / ${r.totalDays} 天</span></div><div class="s">${escHtml(r.seasonLabel)} 第 ${r.weekNum} 周 · ${escHtml(r.roundType)}</div></div>
+          <div class="kpi"><div class="k">本周第几天</div><div class="v">${r.dayInRound}<span class="s"> / 7 天</span></div></div>
+          <div class="kpi"><div class="k">距第 ${r.finalDay} 天终局</div><div class="v">${r.finalLeftAbs} 天</div><div class="s">距赛季结束 ${r.seasonLeft} 天</div></div>
+        </div>
+        <div class="bar" style="margin:8px 0"><i style="width:${r.progressPercent}%"></i></div>
+        <div class="muted">赛季进度 ${r.progressPercent}%${r.seasonDayOver ? '（已超过赛季总天数）' : ''}</div>
+        <h3>当期主题：${escHtml(r.theme)}</h3>
+        <div class="table-wrap"><table><thead><tr><th>档位</th><th>奖励</th></tr></thead><tbody>${r.tiers.map(t => `<tr><td>${escHtml(t.label)}</td><td>${escHtml(t.value)}</td></tr>`).join('')}</tbody></table></div>`;
+    }
+    qs('#se-seasons', root).addEventListener('click', ev => {
+      const b = ev.target.closest('button[data-si]'); if (!b) return;
+      st.seasonIndex = Number(b.dataset.si); st.selectedDay = 0; st.days = ''; st.hours = '';
+      qs('#se-days-in', root).value = ''; qs('#se-hours-in', root).value = '';
+      qsa('#se-seasons button', root).forEach(x => x.classList.toggle('on', x === b));
+      refreshOptions(); qs('#se-result', root).innerHTML = '';
+    });
+    weekSel.addEventListener('change', () => { st.weekIndex = Number(weekSel.value); st.prizeIndex = 0; prizeSel.value = '0'; });
+    prizeSel.addEventListener('change', () => { st.prizeIndex = Number(prizeSel.value); st.weekIndex = 0; weekSel.value = '0'; });
+    qs('#se-days', root).addEventListener('click', ev => {
+      const b = ev.target.closest('button[data-day]'); if (!b) return;
+      st.selectedDay = Number(b.dataset.day); st.days = ''; st.hours = '';
+      qs('#se-days-in', root).value = ''; qs('#se-hours-in', root).value = '';
+      qsa('#se-days button', root).forEach(x => x.classList.toggle('on', x === b));
+      calc();
+    });
+    qs('#se-days-in', root).addEventListener('input', ev => { st.days = ev.target.value; st.selectedDay = 0; qsa('#se-days button', root).forEach(x => x.classList.remove('on')); });
+    qs('#se-hours-in', root).addEventListener('input', ev => { st.hours = ev.target.value; st.selectedDay = 0; qsa('#se-days button', root).forEach(x => x.classList.remove('on')); });
+    qs('#se-calc', root).addEventListener('click', calc);
+    refreshOptions();
+  }
+});
+
+/* ===================== 工具 11：周活动 ===================== */
+defineTool({
+  id: 'weekly', group: '活动与速查', label: '周活动', icon: '🗓️',
+  desc: '周活动（军备竞赛）每日任务、积分换算、达标备战与奖励一览',
+  render(root) {
+    const w = TOOLS_DATA.weekly;
+    root.innerHTML = `<div class="card"><h2>${escHtml(w.TITLE || '周活动')}</h2><div class="muted">${escHtml(w.SUBTITLE || '')}</div></div>` + (w.DAYS || []).map((d, i) => `
+      <div class="acc" data-day="${i}">
+        <div class="acc-head"><span>${escHtml(d.title || d.key)}</span><span class="grow" style="flex:1"></span><span class="fold muted" style="font-size:12px">收起</span></div>
+        <div class="acc-body">
+          <h3>积分任务</h3>
+          <div class="table-wrap"><table><thead><tr><th>任务</th><th class="num">积分</th></tr></thead><tbody>${(d.tasks || []).map(t => `<tr><td>${escHtml(t.text)}${t.sub ? `<div class="muted">${escHtml(t.sub)}</div>` : ''}</td><td class="num">${escHtml(t.score)}</td></tr>`).join('')}</tbody></table></div>
+          ${d.convert ? `<div class="note" style="margin-top:6px">换算：${escHtml(d.convert)}</div>` : ''}
+          ${d.goalHeader || d.goals ? `<h3>达标备战 <span class="muted" style="font-weight:400">${escHtml(d.goalHeader || '')}</span></h3>${d.goals ? `<div class="table-wrap"><table><thead><tr><th class="num">目标积分</th><th>需准备</th></tr></thead><tbody>${d.goals.map(g => `<tr><td class="num">${escHtml(g.score)}</td><td>${escHtml(g.need)}</td></tr>`).join('')}</tbody></table></div>` : ''}${d.goalNote ? `<div class="note">${escHtml(d.goalNote)}</div>` : ''}` : ''}
+          <div class="grid2" style="margin-top:8px">
+            <div><h3>达标奖励</h3><div class="rw-list">${(d.rewards || []).map(r => `<span class="rw ${r.type || ''}">${escHtml(r.text)}</span>`).join('') || '<span class="muted">—</span>'}</div></div>
+            <div><h3>排名奖励</h3><div class="rw-list">${(d.rankRewards || []).map(r => `<span class="rw ${r.type || ''}">${escHtml(r.text)}</span>`).join('') || '<span class="muted">—</span>'}</div></div>
+          </div>
+          ${d.supplies ? `<h3>建议囤货</h3><div class="rw-list">${d.supplies.map(s => `<span class="rw">${escHtml(s.text)}</span>`).join('')}</div>` : ''}
+          ${d.knowledge ? `<h3>要点</h3><div class="note" style="color:var(--fg)">${escHtml(d.knowledge)}</div>` : ''}
+        </div>
+      </div>`).join('') + (w.NOTE ? `<div class="note">${escHtml(w.NOTE)}</div>` : '');
+    root.addEventListener('click', ev => {
+      const h = ev.target.closest('.acc-head'); if (!h) return;
+      const acc = h.closest('.acc'); acc.classList.toggle('closed');
+      const fold = qs('.fold', h); if (fold) fold.textContent = acc.classList.contains('closed') ? '展开' : '收起';
+    });
+  }
+});
+
+/* ===================== 工具 12：家园合成图鉴 ===================== */
+defineTool({
+  id: 'homeland', group: '家园与速查', label: '家园合成图鉴', icon: '🏠',
+  desc: '家园（庇护所）合成图鉴：按分组查看合成链、搜索物品、订单金币 / 出售单价与每点体力收益排行',
+  render(root) {
+    const H = TOOLS_DATA.homeland;
+    const st = { tab: 'catalog', group: H.groups[0], keyword: '', metric: 'order', rankGroup: '' };
+    root.innerHTML = `<div class="card">
+      <div class="tabs" id="hm-tabs"><button type="button" data-tab="catalog" class="on">合成图鉴</button><button type="button" data-tab="rank">收益排行</button></div>
+      <div id="hm-catalog">
+        <div class="row" style="margin-bottom:8px"><input id="hm-search" placeholder="搜索物品名 / 分组 / 类型，如 鱼皮、纸、玩具、海水过滤器" style="flex:1;min-width:200px"><button type="button" class="sm" id="hm-search-clear">清空</button></div>
+        <div class="chips" id="hm-hot" style="margin-bottom:8px">${['鱼皮', '纸', '玩具', '水', '珍珠', '体力', '金币'].map(k => `<span class="chip" data-kw="${k}">${k}</span>`).join('')}</div>
+        <div class="chips" id="hm-groups" style="margin-bottom:10px">${H.groups.map(g => `<span class="chip ${g === st.group ? 'on' : ''}" data-g="${escHtml(g)}">${escHtml(g)}</span>`).join('')}</div>
+        <div id="hm-list"></div>
+      </div>
+      <div id="hm-rank" class="hidden">
+        <div class="row" style="margin-bottom:8px"><span class="muted">计算口径：</span><div class="tabs" id="hm-metric" style="margin:0"><button type="button" data-m="order" class="on">订单金币</button><button type="button" data-m="sale">出售单价</button></div><span class="muted">÷ 每件体力 = 每点体力收益</span></div>
+        <div class="chips" id="hm-rank-groups" style="margin-bottom:10px"><span class="chip on" data-g="">全部</span>${H.groups.map(g => `<span class="chip" data-g="${escHtml(g)}">${escHtml(g)}</span>`).join('')}</div>
+        <div id="hm-rank-body"></div>
+      </div>
+    </div>`;
+    const listEl = qs('#hm-list', root), rankEl = qs('#hm-rank-body', root);
+    function renderCatalog() {
+      const kw = st.keyword.trim().toLowerCase();
+      let pieces = H.pieces;
+      if (kw) pieces = pieces.filter(p => [p.name, p.id, p.group, p.type].some(v => String(v).toLowerCase().includes(kw)));
+      else pieces = pieces.filter(p => p.group === st.group);
+      if (!pieces.length) { listEl.innerHTML = '<div class="empty">没有匹配的物品。</div>'; return; }
+      const groups = new Map();
+      for (const p of pieces) { if (!groups.has(p.group)) groups.set(p.group, []); groups.get(p.group).push(p); }
+      const ordered = [...groups.entries()].sort((a, b) => kw ? H.groups.indexOf(a[0]) - H.groups.indexOf(b[0]) : 0);
+      listEl.innerHTML = ordered.map(([g, items]) => {
+        items = items.slice().sort((a, b) => a.level - b.level);
+        return `<div class="card" style="padding:10px 12px;margin-bottom:8px"><div class="row" style="margin-bottom:6px"><b>${escHtml(g)}</b><span class="muted">${escHtml(items[0].name)} → ${escHtml(items[items.length - 1].name)}（${items.length} 件）</span></div>
+          <div class="table-wrap"><table><thead><tr><th>等级</th><th>名称</th><th>类型</th><th class="num">订单金币</th><th class="num">出售</th><th class="num">体力/件</th><th class="num">每体力金币</th></tr></thead><tbody>
+          ${items.map(p => `<tr><td>Lv.${p.level}</td><td>${escHtml(p.name)}</td><td>${escHtml(p.type || '')}</td><td class="num">${p.orderCoins ? fmtInt(p.orderCoins) : '—'}</td><td class="num">${p.sale != null ? fmtInt(p.sale) : '—'}</td><td class="num">${p.energy != null ? p.energy : '—'}</td><td class="num">${p.orderCoins && p.energy ? (p.orderCoins / p.energy).toFixed(2) : '—'}</td></tr>`).join('')}
+          </tbody></table></div></div>`;
+      }).join('');
+    }
+    function renderRank() {
+      const rows = homelandRanking(st.metric, st.rankGroup);
+      const best = homelandGroupBest(st.metric);
+      rankEl.innerHTML = `<div class="kpis">${best.slice(0, 3).map((b, i) => `<div class="kpi"><div class="k">分组收益第 ${i + 1}：${escHtml(b.group)}</div><div class="v sm">${escHtml(b.name)}</div><div class="s">${fmtInt(b.coins)} 币 / ${b.energy} 体力 = ${b.rate.toFixed(2)}</div></div>`).join('')}</div>
+        ${rows.length ? `<div class="table-wrap"><table><thead><tr><th>#</th><th>物品</th><th>分组</th><th class="num">等级</th><th class="num">${st.metric === 'sale' ? '出售单价' : '订单金币'}</th><th class="num">体力/件</th><th class="num">每体力金币</th></tr></thead><tbody>${rows.slice(0, 60).map((r, i) => `<tr><td>${i + 1}</td><td>${escHtml(r.name)}</td><td>${escHtml(r.group)}</td><td class="num">Lv.${r.level}</td><td class="num">${fmtInt(r.coins)}</td><td class="num">${r.energy}</td><td class="num"><b>${r.rate.toFixed(2)}</b></td></tr>`).join('')}</tbody></table></div>${rows.length > 60 ? '<div class="note">仅显示前 60 条。</div>' : ''}` : '<div class="empty">该口径/分组下没有可计算的物品。</div>'}`;
+    }
+    root.addEventListener('click', ev => {
+      const tab = ev.target.closest('#hm-tabs button');
+      if (tab) {
+        st.tab = tab.dataset.tab;
+        qsa('#hm-tabs button', root).forEach(x => x.classList.toggle('on', x === tab));
+        qs('#hm-catalog', root).classList.toggle('hidden', st.tab !== 'catalog');
+        qs('#hm-rank', root).classList.toggle('hidden', st.tab !== 'rank');
+        if (st.tab === 'rank') renderRank(); else renderCatalog();
+        return;
+      }
+      const g = ev.target.closest('#hm-groups .chip');
+      if (g) { st.group = g.dataset.g; st.keyword = ''; qs('#hm-search', root).value = ''; qsa('#hm-groups .chip', root).forEach(x => x.classList.toggle('on', x === g)); renderCatalog(); return; }
+      const hot = ev.target.closest('#hm-hot .chip');
+      if (hot) { st.keyword = st.keyword === hot.dataset.kw ? '' : hot.dataset.kw; qs('#hm-search', root).value = st.keyword; renderCatalog(); return; }
+      if (ev.target.closest('#hm-search-clear')) { st.keyword = ''; qs('#hm-search', root).value = ''; renderCatalog(); return; }
+      const m = ev.target.closest('#hm-metric button');
+      if (m) { st.metric = m.dataset.m; qsa('#hm-metric button', root).forEach(x => x.classList.toggle('on', x === m)); renderRank(); return; }
+      const rg = ev.target.closest('#hm-rank-groups .chip');
+      if (rg) { st.rankGroup = rg.dataset.g; qsa('#hm-rank-groups .chip', root).forEach(x => x.classList.toggle('on', x === rg)); renderRank(); }
+    });
+    qs('#hm-search', root).addEventListener('input', ev => { st.keyword = ev.target.value; renderCatalog(); });
+    renderCatalog();
+  }
+});
+
+/* ===================== 工具 13：家园科技 ===================== */
+defineTool({
+  id: 'tech', group: '家园与速查', label: '家园科技', icon: '🏛️',
+  desc: '家园（庇护所）等级房间门槛、累计消耗与三阵营科技加成 / 花费速查',
+  render(root) {
+    const T = TOOLS_DATA.tech;
+    root.innerHTML = `<div class="card">
+      <div class="kpis">${(T.STATS || []).map(s => `<div class="kpi"><div class="k">${escHtml(s.desc)}</div><div class="v">${escHtml(s.num)}<span class="s"> ${escHtml(s.unit || '')}</span></div></div>`).join('')}</div>
+      ${T.NOTE ? `<div class="note">${escHtml(T.NOTE)}</div>` : ''}
+      ${T.TECH_NOTE ? `<div class="note">${escHtml(T.TECH_NOTE)}</div>` : ''}
+    </div>
+    <div class="card"><h2>房间升级门槛</h2>${(T.ROOMS || []).map((r, i) => `<div class="acc" data-room="${i}"><div class="acc-head"><span>${escHtml(r.name)}</span><span class="tag">${escHtml(r.range || '')}</span><span style="flex:1"></span><span class="fold muted" style="font-size:12px">收起</span></div><div class="acc-body"><div class="table-wrap"><table><thead><tr><th>等级</th><th>星级</th><th>标签</th><th>累计消耗门槛</th><th>条件</th><th>奖励</th></tr></thead><tbody>${(r.rows || []).map(x => `<tr><td>Lv.${x.lv}</td><td>${'★'.repeat(x.star || 0)}</td><td>${escHtml(x.tag || '')}</td><td>${escHtml(x.cost || '')}</td><td>${escHtml(x.cond || '')}</td><td>${(x.rewards || []).map(w => `<span class="rw ${w.cls || ''}">${escHtml(w.text)}</span>`).join(' ')}</td></tr>`).join('')}</tbody></table></div></div></div>`).join('')}</div>
+    <div class="card"><h2>科技加成与花费（单阵营）</h2><div class="table-wrap"><table><thead><tr><th>科技等级</th><th class="num">生命</th><th class="num">攻击</th><th class="num">技能强度</th><th class="num">花费</th></tr></thead><tbody>${(T.TECH_ROWS || []).map(r => `<tr><td>${escHtml(r.lv)}</td><td class="num">${escHtml(r.life)}</td><td class="num">${escHtml(r.atk)}</td><td class="num">${escHtml(r.spd)}</td><td class="num">${escHtml(r.cost)}</td></tr>`).join('')}</tbody></table></div></div>`;
+    root.addEventListener('click', ev => {
+      const h = ev.target.closest('.acc-head'); if (!h) return;
+      const acc = h.closest('.acc'); acc.classList.toggle('closed');
+      const fold = qs('.fold', h); if (fold) fold.textContent = acc.classList.contains('closed') ? '展开' : '收起';
+    });
+  }
+});
+
+/* ===================== 工具 14：农业研究所 ===================== */
+defineTool({
+  id: 'agri', group: '家园与速查', label: '农业研究所', icon: '🌾',
+  desc: '农业研究所各等级解锁条件、蓝图 / 有机土壤 / 植物百科消耗与双倍收获概率',
+  render(root) {
+    const A = TOOLS_DATA.agri;
+    root.innerHTML = `<div class="card">
+      <h2>${escHtml(A.TITLE || '农业研究所')} <span class="pill">${escHtml(A.SUBTITLE_PREFIX || '')}${escHtml(A.SUBTITLE_RATE || '')}</span></h2>
+      <div class="table-wrap"><table><thead><tr>${(A.HEADERS || []).map(h => `<th>${escHtml(h)}</th>`).join('')}</tr></thead><tbody>
+        ${(A.ROWS || []).map(r => `<tr><td>${r.level}${r.mark ? ' <span class="tag">' + escHtml(r.mark) + '</span>' : ''}</td><td>${r.player}</td><td class="num">${r.blueprint}</td><td class="num">${fmtInt(r.soil)}</td><td class="num">${r.encyclopedia}</td><td class="num">${escHtml(r.double)}</td></tr>`).join('')}
+        ${A.TOTAL ? `<tr><td colspan="${(A.HEADERS || []).length}"><b>合计</b>：${escHtml(typeof A.TOTAL === 'string' ? A.TOTAL : JSON.stringify(A.TOTAL))}</td></tr>` : ''}
+      </tbody></table></div>
+      ${A.TIP_TITLE || A.TIP_TEXT ? `<h3>${escHtml(A.TIP_TITLE || '提示')}</h3><div class="note" style="color:var(--fg)">${escHtml(A.TIP_TEXT || '')}</div>` : ''}
+      ${A.FOOTER ? `<div class="note">${escHtml(A.FOOTER)}</div>` : ''}
+    </div>`;
+  }
+});
+
+/* ===================== 工具 15：推关奖励 ===================== */
+defineTool({
+  id: 'stage', group: '家园与速查', label: '推关奖励', icon: '🚩',
+  desc: '主线关卡里程碑：挂机等级、挂机奖励与推关奖励速查',
+  render(root) {
+    root.innerHTML = `<div class="card"><div class="table-wrap"><table><thead><tr><th>关卡</th><th class="num">挂机等级</th><th>挂机奖励</th><th>推关奖励</th></tr></thead><tbody>${TOOLS_DATA.stage.map(r => `<tr><td>${escHtml(r.stage)}</td><td class="num">${r.idleLevel}</td><td>${escHtml(r.idleReward || '—')}</td><td>${escHtml(r.stageReward || '—')}</td></tr>`).join('')}</tbody></table></div></div>`;
+  }
+});
+/* ===================== 工具 16：远征规划 ===================== */
+defineTool({
+  id: 'expedition', group: '活动与速查', label: '远征规划', icon: '🧭',
+  desc: '远征副本解锁等级、试炼步数与通行证奖励表（数据来自 zyzfred / sea666 远征配置）',
+  render(root) {
+    const d = TOOLS_DATA.expedition;
+    root.innerHTML = `<div class="card">
+      <div class="muted" style="margin-bottom:8px">远征副本按玩家等级解锁，每个副本有固定关卡数、上阵英雄数与祝福位；输入当前等级查看已解锁副本与日均进度。</div>
+      <div class="grid4">
+        <label class="field">当前等级<input type="number" min="1" max="500" id="ex-level" value="30"></label>
+        <label class="field">每日挑战次数<input type="number" min="1" max="100" id="ex-steps" value="6"></label>
+        <label class="field">目标通关关数<input type="number" min="1" max="2000" id="ex-need" value="30"></label>
+      </div>
+      <div id="ex-result" style="margin-top:10px"></div>
+      <h3>远征副本一览（按解锁等级排序）</h3>
+      <div class="table-wrap"><table><thead><tr><th>副本</th><th class="num">解锁等级</th><th class="num">上阵英雄</th><th class="num">祝福位</th><th class="num">关卡数</th><th>状态</th></tr></thead><tbody id="ex-raids"></tbody></table></div>
+      <h3>远征通行证奖励（按积分）</h3>
+      <div class="table-wrap"><table><thead><tr><th class="num">积分</th><th>免费奖励</th><th>付费奖励</th></tr></thead><tbody id="ex-pass"></tbody></table></div>
+    </div>`;
+    const g = id => qs('#' + id, root);
+    const fmtRewards = arr => Array.isArray(arr) && arr.length ? arr.map(p => escHtml(p[0]) + ' ×' + escHtml(p[1])).join('、') : '—';
+    function update() {
+      const r = expeditionPlan({ level: g('ex-level').value, dailySteps: g('ex-steps').value, dayNeed: g('ex-need').value });
+      g('ex-result').innerHTML = r.error ? `<div class="card err">${escHtml(r.error)}</div>` : `<div class="kpis">
+        <div class="kpi"><div class="k">当前可用副本</div><div class="v sm">${escHtml(r.raid)}</div><div class="s">解锁 Lv.${r.unlock} · ${r.stages} 关 · ${r.heroes} 英雄 / ${r.buffs} 祝福</div></div>
+        <div class="kpi"><div class="k">预计完成天数</div><div class="v">${r.needDays == null ? '—' : r.needDays + ' 天'}</div><div class="s">${escHtml(r.note)}</div></div>
+      </div>`;
+      const lv = Number(g('ex-level').value) || 0;
+      g('ex-raids').innerHTML = d.raids.map(x => `<tr><td>${escHtml(x.name)}</td><td class="num">${x.unlock}</td><td class="num">${x.heroes}</td><td class="num">${x.buffs}</td><td class="num">${x.stages}</td><td>${x.unlock <= lv ? '<span class="tag">已解锁</span>' : '未解锁'}</td></tr>`).join('');
+      g('ex-pass').innerHTML = d.pass.map(p => `<tr><td class="num">${p.score}</td><td>${fmtRewards(p.free)}</td><td>${fmtRewards(p.pay)}</td></tr>`).join('');
+    }
+    root.addEventListener('input', update); root.addEventListener('change', update);
+    update();
+  }
+});
+
+/* ===================== 工具 17：藏品升星与套装 ===================== */
+defineTool({
+  id: 'antique', group: '养成计算', label: '藏品升星套装', icon: '🗿',
+  desc: '藏品的升星碎片（蓝/紫/橙/红）、套装等级金币与经验、藏品大师等级需求与 115 件藏品速查',
+  render(root) {
+    const d = TOOLS_DATA.antique;
+    const colors = [['BLUE', '蓝'], ['PURPLE', '紫'], ['ORANGE', '橙'], ['RED', '红']];
+    const colorOpts = colors.map(([v, l]) => `<option value="${v}">${l}（${d.items.filter(i => i.color === v).length} 件）</option>`).join('');
+    root.innerHTML = `<div class="card">
+      <div class="muted" style="margin-bottom:8px">来自 sea666 导出的藏品配置：升星消耗按品质不同（蓝/紫/橙/红），套装等级每级消耗金币 + 对应颜色藏品经验，藏品大师按总星数解锁并限制套装最高等级。</div>
+      <div class="grid4">
+        <label class="field">藏品品质<select id="aq-color">${colorOpts}</select></label>
+        <label class="field">当前星级<input type="number" min="1" max="25" id="aq-from" value="1"></label>
+        <label class="field">目标星级<input type="number" min="1" max="25" id="aq-to" value="5"></label>
+      </div>
+      <div id="aq-star" style="margin-top:10px"></div>
+      <h3>套装等级消耗</h3>
+      <div class="grid4">
+        <label class="field">当前套装等级<input type="number" min="1" max="200" id="aq-lf" value="1"></label>
+        <label class="field">目标套装等级<input type="number" min="1" max="200" id="aq-lt" value="10"></label>
+      </div>
+      <div id="aq-suit" style="margin-top:10px"></div>
+      <h3>藏品大师等级</h3>
+      <div class="grid4"><label class="field">大师等级<input type="number" min="1" max="100" id="aq-master" value="10"></label></div>
+      <div id="aq-master-out" style="margin-top:10px"></div>
+      <h3>藏品与套装速查</h3>
+      <div class="row" style="margin-bottom:8px"><label class="field" style="width:150px">品质<select id="aq-filter">${colorOpts.replace(/（[^）]*）/g, '')}</select></label><label class="field" style="flex:1">搜索名称<input type="search" id="aq-search" placeholder="输入藏品名称"></label></div>
+      <div id="aq-list"></div>
+    </div>`;
+    const g = id => qs('#' + id, root);
+    function update() {
+      const color = g('aq-color').value;
+      const from = Number(g('aq-from').value) || 1, to = Number(g('aq-to').value) || from;
+      const star = antiqueStarCost(color, from, to);
+      g('aq-star').innerHTML = `<div class="kpis"><div class="kpi"><div class="k">${ANTIQUE_COLOR_LABELS[color] || color}藏品升星碎片</div><div class="v">${fmtInt(star.total)}</div><div class="s">${from} 星 → ${to} 星（${star.segs.length} 级）</div></div></div>` + (star.segs.length ? `<div class="table-wrap" style="margin-top:6px"><table><thead><tr><th>星级</th><th class="num">碎片</th></tr></thead><tbody>${star.segs.map(s => `<tr><td>升到 ${s.star} 星</td><td class="num">${fmtInt(s.cost)}</td></tr>`).join('')}</tbody></table></div>` : '');
+      const lf = Number(g('aq-lf').value) || 1, lt = Number(g('aq-lt').value) || lf;
+      const sc = antiqueSuitLevelCost(color, lf, lt);
+      g('aq-suit').innerHTML = sc.error ? `<div class="card err">${escHtml(sc.error)}</div>` : `<div class="kpis"><div class="kpi"><div class="k">金币</div><div class="v">${fmtInt(sc.gold)}</div><div class="s">套装 Lv.${lf} → Lv.${lt}</div></div><div class="kpi"><div class="k">藏品经验</div><div class="v">${fmtInt(sc.exp)}</div></div></div>`;
+      const m = antiqueMasterLevel(g('aq-master').value);
+      g('aq-master-out').innerHTML = `<div class="kpis"><div class="kpi"><div class="k">升到 Lv.${m.lv}</div><div class="v sm">${escHtml(m.costText)}</div><div class="s">需要总星数 ${fmtInt(m.stars)} · 套装最高 Lv.${m.maxSuit}</div></div></div>`;
+      const fc = g('aq-filter').value, q = g('aq-search').value;
+      const items = antiqueList(fc, q);
+      const suits = antiqueSuits(fc);
+      g('aq-list').innerHTML = `<div class="table-wrap"><table><thead><tr><th>藏品</th><th>品质</th><th>所属套装</th><th class="num">激活碎片</th></tr></thead><tbody>${items.slice(0, 200).map(i => `<tr><td>${escHtml(i.name)}</td><td>${escHtml(ANTIQUE_COLOR_LABELS[i.color] || i.color)}</td><td>${escHtml((suits.find(s => s.id === i.suit) || {}).name || i.suit)}</td><td class="num">${i.frag}</td></tr>`).join('')}</tbody></table></div><div class="muted" style="margin-top:6px">共 ${items.length} 件藏品、${suits.length} 个${ANTIQUE_COLOR_LABELS[fc] || ''}色套装${items.length > 200 ? '（仅显示前 200 条）' : ''}</div>`;
+    }
+    root.addEventListener('input', update); root.addEventListener('change', update);
+    update();
+  }
+});
+
+/* ===================== 工具 18：商店钻石价目 ===================== */
+defineTool({
+  id: 'prices', group: '活动与速查', label: '商店钻石价目', icon: '💠',
+  desc: '商店各物品钻石价格速查（来自 sea666 导出的 item_price 配置），可按名称搜索与按价格排序',
+  render(root) {
+    root.innerHTML = `<div class="card">
+      <div class="row" style="margin-bottom:8px"><label class="field" style="flex:1">搜索物品<input type="search" id="pr-search" placeholder="如：抽卡券、矿石、鱼"></label><label class="field" style="width:120px">排序<select id="pr-sort"><option value="desc">价格从高到低</option><option value="asc">价格从低到高</option></select></label></div>
+      <div id="pr-info" class="muted" style="margin-bottom:6px"></div>
+      <div class="table-wrap"><table><thead><tr><th class="num">钻石价</th><th>物品</th></tr></thead><tbody id="pr-list"></tbody></table></div>
+    </div>`;
+    const g = id => qs('#' + id, root);
+    function update() {
+      const q = g('pr-search').value;
+      const asc = g('pr-sort').value === 'asc';
+      const rows = priceSearch(q);
+      rows.sort((a, b) => asc ? a.ruby - b.ruby : b.ruby - a.ruby);
+      g('pr-info').textContent = '共 ' + rows.length + ' 种物品';
+      g('pr-list').innerHTML = rows.slice(0, 300).map(p => `<tr><td class="num">${p.ruby}</td><td>${escHtml(p.id)}</td></tr>`).join('');
+    }
+    root.addEventListener('input', update); root.addEventListener('change', update);
+    update();
+  }
+});
+/*__TOOLS_UI_MORE__*/
+/* ===================== 启动 ===================== */
+(function boot() {
+  const nav = qs('#tool-nav'), main = qs('#tool-main');
+  const groups = [];
+  for (const t of TOOLS) { let g = groups.find(x => x.name === t.group); if (!g) { g = { name: t.group, tools: [] }; groups.push(g); } g.tools.push(t); }
+  nav.innerHTML = groups.map(g => `<div class="nav-group"><div class="nav-group-title">${escHtml(g.name)}</div>${g.tools.map(t => `<a href="#${t.id}" data-tool="${t.id}"><span>${t.icon || '•'}</span>${escHtml(t.label)}</a>`).join('')}</div>`).join('');
+  for (const t of TOOLS) {
+    const sec = document.createElement('section');
+    sec.className = 'tool'; sec.id = 'tool-' + t.id;
+    sec.innerHTML = `<div class="tool-head"><h2>${t.icon || ''} ${escHtml(t.label)}</h2><p>${escHtml(t.desc || '')}</p></div><div class="tool-body"></div>`;
+    main.appendChild(sec);
+    try { t.render(qs('.tool-body', sec)); } catch (e) { qs('.tool-body', sec).innerHTML = `<div class="card err">工具初始化失败：${escHtml(e.message)}</div>`; }
+  }
+  function show(id) {
+    const t = TOOLS.find(x => x.id === id) || TOOLS[0];
+    qsa('.tool', main).forEach(s => s.classList.toggle('on', s.id === 'tool-' + t.id));
+    qsa('#tool-nav a').forEach(a => a.classList.toggle('on', a.dataset.tool === t.id));
+    if (location.hash !== '#' + t.id) history.replaceState(null, '', '#' + t.id);
+    window.scrollTo(0, 0);
+  }
+  window.addEventListener('hashchange', () => show(location.hash.slice(1)));
+  show(location.hash.slice(1) || TOOLS[0].id);
+})();
+</script>
+</body>
+</html>

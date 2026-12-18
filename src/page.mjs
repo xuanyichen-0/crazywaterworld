@@ -32,6 +32,9 @@ const accountAddScript = readFileSync(new URL('./account-add-ui.js', import.meta
 const accountBackupScript = readFileSync(new URL('./account-backup-ui.js', import.meta.url), 'utf8');
 const accountPickerScript = readFileSync(new URL('./account-picker-ui.js', import.meta.url), 'utf8');
 const helpTipsScript = readFileSync(new URL('./help-tips.js', import.meta.url), 'utf8');
+const chatScript = readFileSync(new URL('./chat-ui.js', import.meta.url), 'utf8');
+const chatCss = readFileSync(new URL('./chat.css', import.meta.url), 'utf8');
+const finishCss = readFileSync(new URL('./finish.css', import.meta.url), 'utf8');
 const themeScript = readFileSync(new URL('./theme-ui.js', import.meta.url), 'utf8');
 const consoleQuickScript = readFileSync(new URL('./console-quick-nav.js', import.meta.url), 'utf8');
 const consoleStoreScript = readFileSync(new URL('./ui/dist/console-store.js', import.meta.url), 'utf8');
@@ -40,13 +43,22 @@ export const PAGE = `<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect fill='%23102d39' width='40' height='40' rx='8'/%3E%3Cpath fill='%23ffbd77' d='m20 3 4 13 13 4-13 4-4 13-4-13-13-4 13-4z'/%3E%3C/svg%3E">
-<title>疯狂水世界</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect fill='%234d6bfe' width='40' height='40' rx='9'/%3E%3Cpath d='M11 20.5l6 6L29 14.5' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<title>疯狂水世界 · 控制台</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f8fd">
+<meta name="description" content="疯狂水世界挂机控制台：账号、自动化配置、日志与运行总览。">
 <meta name="format-detection" content="telephone=no">
+<!-- iOS：添加到主屏幕后以独立窗口运行，状态栏占位不遮挡页面 -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="疯狂水世界">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" sizes="180x180" href="/__icon.png">
 <script id="theme-init">${themeScript}</script>
-<style>@layer properties, theme, base, components, page, utilities; @layer page { ${consoleCss} ${settingsCss} ${lineupCss} ${siliconOverviewCss} ${resourceFieldsCss} } ${componentCss}</style>
+<style>@layer properties, theme, base, components, page, utilities; @layer page { ${consoleCss} ${settingsCss} ${lineupCss} ${siliconOverviewCss} ${resourceFieldsCss} ${chatCss} } ${componentCss}</style>
+<style id="cw-finish">${finishCss}</style>
 </head>
 <body>
 ${chrome()}
@@ -58,6 +70,10 @@ ${chrome()}
     <button type="button" data-resource-tab="shops">商店</button>
     <button type="button" data-resource-tab="season-preview">赛季预览</button>
     <button type="button" data-resource-tab="chat">聊天</button>
+    <button type="button" onclick="location.href='/homeland'" title="打开家园工坊棋盘（合并 / 解锁 / 订单 / 物品栏）">家园工坊</button>
+    <button type="button" onclick="location.href='/snowball'" title="打开走江踏浪盘面（查看盘面 / 求解建议 / 手动单步 / 自动求解）">走江踏浪</button>
+    <button type="button" onclick="location.href='/supply'" title="打开补给计算（读取游戏内补给、生成拼图摆法与穿戴方案、合成与生产计算）">补给计算</button>
+    <button type="button" onclick="location.href='/tools'" title="打开攻略工具箱（补给拼图 / 英雄升星 / 专武 / 伤害 / 硅晶 / 海兽 / 藏品 / 赛季进度 / 周活动 / 家园图鉴等本地计算器）">攻略工具箱</button>
   </nav>
   <section id="tab-overview">
     ${overviewPage()}
@@ -126,7 +142,7 @@ const consoleDraftFormat = ${JSON.stringify({ format: SETTINGS_FORMAT, version: 
 function createConsoleVersionGuard() {
   const version = document.querySelector('meta[name="cw-console-version"]')?.content || '';
   const message = '控制台已更新或重启，当前页面已过期。未保存的草稿已保留；请先下载或复制未保存的修改，再刷新页面。';
-  const stops = new Set(['/api/loop/stop','/api/disconnect','/api/stages/stop','/api/pirates/advance/stop',
+  const stops = new Set(['/api/loop/stop','/api/disconnect','/api/stages/stop','/api/stages/rotation/stop','/api/pirates/advance/stop',
     '/api/guild/mutual/stop','/api/trials/stop','/api/capture/stop','/api/accounts/alipay-login/cancel','/api/accounts/wechat-login/cancel','/api/accounts/phone-login/cancel']);
   let stale = false;
   const failure = () => Object.assign(new Error(message), { code: 'CLIENT_VERSION_MISMATCH', fields: { revision: message } });
@@ -365,6 +381,7 @@ function accountDialog(title, message, value) {
 
 // ---- 运行记录 --------------------------------------------------------------
 const seen = new Set();
+const logRowById = new Map();
 const logTime = new Intl.DateTimeFormat('zh-CN', {
   hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
 });
@@ -444,6 +461,8 @@ featureBar.onkeydown = event => {
   event.preventDefault(); selectLogFeature(tabs[next].dataset.logFeature); tabs[next].focus({ preventScroll: true });
 };
 const logClearWatermarks = new Map();
+// 只清掉界面上列出的那几条（服务端也按 id 删）；水位只用于挡住重放的旧帧。
+const clearedLogIds = new Set();
 const logAccountNames = new Map();
 let logClearing = false;
 function logAccountLabel(id) {
@@ -484,6 +503,7 @@ function updateLogAccounts() {
   }
 }
 function clearedLog(entry) {
+  if (entry.id && clearedLogIds.has(entry.id)) return true;
   return ['all', entry.account].some(key => {
     const watermark = logClearWatermarks.get(key);
     return watermark && (entry.id ? entry.id <= watermark.before : entry.t <= watermark.at);
@@ -560,8 +580,8 @@ function updateLogSummary() {
   }
   const clearButton = $('log-clear');
   clearButton.disabled = logClearing || (logAccount !== 'all' && !accounts.some(item => item.id === logAccount));
-  const clearLabel = logAccount === 'all' ? '清空全部账号和系统的运行日志' : '清空“' + logAccountLabel(logAccount) + '”的运行日志';
-  clearButton.title = clearLabel + '（包含被筛选隐藏的记录）';
+  const clearLabel = logAccount === 'all' ? '清除界面上列出的全部账号与系统日志' : '清除界面上列出的“' + logAccountLabel(logAccount) + '”日志';
+  clearButton.title = clearLabel + '；未展示的记录、错误备份 errors.log 和协议日志都会保留';
   clearButton.setAttribute('aria-label', clearLabel);
   $('log-top-count').textContent = logEl.children.length;
   $('log-count').textContent = String(count);
@@ -606,7 +626,9 @@ function createLogRow(entry) {
 }
 function appendLog(entry) {
   if (clearedLog(entry) || entry.id && seen.has(entry.id)) return;
-  const previous = entry.rowId && [...logEl.children].find(row => row.dataset.rowId === String(entry.rowId));
+  // 用 rowId 索引找旧行，避免每条日志都完整遍历一次 400 个节点；
+  // 这里不能写属性选择器，页面脚本本身就在模板字符串里，反斜杠会被再转义一次。
+  const previous = entry.rowId ? logRowById.get(String(entry.rowId)) ?? null : null;
   if (previous && previous.logEntry.id >= entry.id) return;
   if (entry.reuseDetail) {
     if (!previous) {
@@ -619,17 +641,29 @@ function appendLog(entry) {
   if (entry.id) seen.add(entry.id);
   if (entry.account && entry.accountName) logAccountNames.set(entry.account, entry.accountName);
   const atTop = logEl.scrollTop < 30;
-  const anchor = [...logEl.children].find(row => !row.hidden && row.getBoundingClientRect().bottom > logEl.getBoundingClientRect().top);
-  const anchorTop = anchor?.getBoundingClientRect().top;
+  // 滚到顶部时不需要锚点补偿；原来无论是否需要都会对全部 400 行取一次
+  // getBoundingClientRect，日志频繁刷新时就变成主要卡顿来源。
+  let anchor = null;
+  let anchorTop;
+  if (!atTop) {
+    const viewTop = logEl.getBoundingClientRect().top;
+    anchor = [...logEl.children].find(row => !row.hidden && row.getBoundingClientRect().bottom > viewTop);
+    anchorTop = anchor?.getBoundingClientRect().top;
+  }
   const reuse = previous && previous.logEntry.level === entry.level && previous.logEntry.category === entry.category
     && previous.logEntry.feature?.key === entry.feature?.key;
   const row = reuse ? previous : createLogRow(entry);
   const wasOpen = previous && previous.querySelector('details')?.open;
   if (previous) {
     seen.delete(previous.logEntry.id);
-    if (!reuse) previous.remove();
+    if (!reuse) {
+      if (previous.logEntry.rowId && logRowById.get(String(previous.logEntry.rowId)) === previous)
+        logRowById.delete(String(previous.logEntry.rowId));
+      previous.remove();
+    }
   }
   row.logEntry = entry;
+  if (entry.rowId) logRowById.set(String(entry.rowId), row);
   row.querySelector('time').textContent = logTime.format(entry.t);
   const repeats = entry.extra?.waitKey && entry.count > 1 ? '（累计 '+entry.count+' 次，时间为最后检查）' : '';
   row.querySelector('.log-message').textContent = entry.message + repeats;
@@ -648,9 +682,16 @@ function appendLog(entry) {
   const next = [...logEl.children].find(item => item !== row && (entry.t > item.logEntry.t ||
     entry.t === item.logEntry.t && (entry.id || Infinity) > (item.logEntry.id || 0)));
   if (!row.isConnected || row.nextElementSibling !== (next || null)) logEl.insertBefore(row, next || null);
+  // lastChild 可能是文本节点，取 .logEntry 会抛错并让整条追加中断，
+  // 之后 DOM 只增不减，越用越卡。改用 lastElementChild 并逐项判空。
   while (logEl.childElementCount > 400) {
-    seen.delete(logEl.lastChild.logEntry.id);
-    logEl.lastChild.remove();
+    const last = logEl.lastElementChild;
+    if (!last) break;
+    const lastId = last.logEntry?.id;
+    if (lastId) seen.delete(lastId);
+    if (last.logEntry?.rowId && logRowById.get(String(last.logEntry.rowId)) === last)
+      logRowById.delete(String(last.logEntry.rowId));
+    last.remove();
   }
   updateLogSummary();
   if (atTop) logEl.scrollTop = 0;
@@ -662,11 +703,21 @@ function appendLog(entry) {
 function clearLogBefore(data) {
   const key = data.scope === 'all' ? 'all' : data.account;
   if (!key) return;
-  const previous = logClearWatermarks.get(key);
-  logClearWatermarks.set(key, { before: Math.max(previous?.before || 0, data.before || 0), at: Math.max(previous?.at || 0, data.at || 0) });
+  if (Array.isArray(data.ids)) {
+    for (const id of data.ids) clearedLogIds.add(id);
+    // 只留最近的一批，避免长期运行后集合无限增长。
+    while (clearedLogIds.size > 5000) clearedLogIds.delete(clearedLogIds.values().next().value);
+  }
+  // ids 模式也会带 before（被清掉的最大编号），用来挡住重放的旧帧。
+  if (Number.isSafeInteger(data.before)) {
+    const previous = logClearWatermarks.get(key);
+    logClearWatermarks.set(key, { before: Math.max(previous?.before || 0, data.before), at: Math.max(previous?.at || 0, data.at || 0) });
+  }
   for (const row of [...logEl.children]) {
     if (clearedLog(row.logEntry)) {
       seen.delete(row.logEntry.id);
+      if (row.logEntry.rowId && logRowById.get(String(row.logEntry.rowId)) === row)
+        logRowById.delete(String(row.logEntry.rowId));
       row.remove();
     }
   }
@@ -676,9 +727,15 @@ $('log-clear').onclick = async () => {
   if ($('log-clear').disabled) return;
   const account = logAccount === 'all' ? null : logAccount;
   const query = account === null ? 'scope=all' : 'account=' + encodeURIComponent(account);
+  // 只清界面当前列出的行（按当前账号范围）；未展示的历史、错误备份
+  // data/errors.log 和协议日志都不动，方便下次自查。
+  const ids = [...logEl.children]
+    .filter(row => account === null || row.dataset.account === account)
+    .map(row => row.logEntry?.id).filter(id => Number.isSafeInteger(id) && id > 0);
+  if (!ids.length) return;
   logClearing = true; updateLogSummary();
   try {
-    const data = await call('/api/logs/clear?' + query, { method: 'POST', body: JSON.stringify({ confirm: true }) });
+    const data = await call('/api/logs/clear?' + query, { method: 'POST', body: JSON.stringify({ confirm: true, ids }) });
     clearLogBefore(data);
   } catch (error) { reportError(error, undefined, account); }
   finally { logClearing = false; updateLogSummary(); }
@@ -1156,6 +1213,210 @@ async function stageCommand(start) {
 }
 $('stage-start').onclick = () => stageCommand(true);
 $('stage-stop').onclick = () => stageCommand(false);
+
+// ---- 轮换挑战 --------------------------------------------------------------
+const ROTATION_KEY = 'lineup-rotation:';
+const ROTATION_LIMIT = 8;
+const ROTATION_MAX_TOTAL = 500;
+const ROTATION_MAX_ROUNDS = 10;
+let rotationVersion = 0;
+let rotationAccount = null;
+let rotationBusy = false;
+let rotationPresetsKey = null;
+const rotationPhaseText = { switching: '正在切换阵容', restoring: '正在恢复原阵容', pending: '阵容待恢复', conflict: '阵容变化待确认' };
+
+function rotationDraftSteps() {
+  return [...$('rotation-steps').querySelectorAll('[data-rotation-row]')].map(row => ({
+    lineupId: row.querySelector('select')?.value || '',
+    count: Number(row.querySelector('input')?.value),
+  }));
+}
+function rotationDraftConfig() {
+  const raidText = $('rotation-raid')?.value ?? '';
+  const roundsText = $('rotation-rounds')?.value ?? '1';
+  return {
+    mode: $('rotation-mode')?.value === 'trial' ? 'trial' : 'mainline',
+    raidId: raidText === '' ? 0 : Number(raidText),
+    rounds: roundsText === '' ? NaN : Number(roundsText),
+  };
+}
+function rotationDraft() { return { ...rotationDraftConfig(), steps: rotationDraftSteps() }; }
+function rotationStoreDraft() {
+  const draft = rotationDraft();
+  if (current) { try { localStorage.setItem(ROTATION_KEY + current, JSON.stringify(draft)); } catch {} }
+  return draft;
+}
+function rotationLoadDraft(account) {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(ROTATION_KEY + account)) || {}; } catch {}
+  const steps = Array.isArray(saved) ? saved : (Array.isArray(saved.steps) ? saved.steps : []);
+  const mode = saved.mode === 'trial' ? 'trial' : 'mainline';
+  const raidId = Number(saved.raidId) || 0;
+  const rounds = Number(saved.rounds);
+  return { mode, raidId, rounds: Number.isSafeInteger(rounds) && rounds >= 1 ? Math.min(rounds, ROTATION_MAX_ROUNDS) : 1,
+    steps: steps.slice(0, ROTATION_LIMIT) };
+}
+function rotationRow(account, entry) {
+  const row = el('div', 'bar');
+  row.dataset.rotationRow = '';
+  const select = el('select', 'saved-lineup-select');
+  select.setAttribute('aria-label', '轮换阵容');
+  select.add(new Option('请选择已保存阵容', ''));
+  for (const preset of savedLineupState(account).saved?.presets || []) select.add(new Option(preset.name, preset.id));
+  if (entry?.lineupId) select.value = entry.lineupId;
+  const countLabel = el('label');
+  countLabel.append(document.createTextNode('次数'));
+  const input = el('input', 'w-20');
+  input.type = 'number'; input.min = '1'; input.max = '500'; input.step = '1';
+  input.value = String(entry?.count || 1);
+  input.setAttribute('aria-label', '该阵容挑战次数');
+  countLabel.append(input);
+  const remove = smallButton('移除', true);
+  remove.setAttribute('aria-label', '移除该阵容');
+  const changed = () => { rotationStoreDraft(); paintRotationControls(); };
+  select.onchange = input.oninput = changed;
+  remove.onclick = () => { row.remove(); changed(); };
+  row.append(el('span', '', '阵容'), select, countLabel, remove);
+  return row;
+}
+function rotationPopulateRaids(account) {
+  const select = $('rotation-raid');
+  const raids = savedLineupState(account).saved?.trialRaids || [];
+  const key = raids.map(raid => raid.value + ':' + raid.label).join(',');
+  if (select.dataset.raidsKey === key) return;
+  select.dataset.raidsKey = key;
+  clear(select);
+  select.add(new Option('请选择试炼副本', ''));
+  for (const raid of raids) select.add(new Option(raid.label ?? String(raid.value), String(raid.value)));
+}
+function paintRotationControls() {
+  const config = rotationDraftConfig();
+  const { mode, raidId, rounds } = config;
+  const steps = rotationDraftSteps();
+  const total = steps.reduce((sum, step) => sum + (Number.isSafeInteger(step.count) ? step.count : 0), 0);
+  const overall = Number.isSafeInteger(rounds) && rounds >= 1 ? total * rounds : 0;
+  const valid = !!current && steps.length >= 1 && steps.length <= ROTATION_LIMIT
+    && steps.every(step => step.lineupId && Number.isSafeInteger(step.count) && step.count >= 1 && step.count <= ROTATION_MAX_TOTAL)
+    && total >= 1 && total <= ROTATION_MAX_TOTAL
+    && Number.isSafeInteger(rounds) && rounds >= 1 && rounds <= ROTATION_MAX_ROUNDS
+    && (mode !== 'trial' || raidId > 0);
+  $('rotation-start').disabled = !valid || rotationBusy;
+  $('rotation-stop').disabled = !rotationBusy;
+  $('rotation-add').disabled = rotationBusy || !current || steps.length >= ROTATION_LIMIT;
+  $('rotation-mode').disabled = rotationBusy;
+  $('rotation-raid').disabled = rotationBusy || mode !== 'trial';
+  $('rotation-rounds').disabled = rotationBusy;
+  $('rotation-raid-field').classList.toggle('hidden', mode !== 'trial');
+  $('rotation-total').textContent = valid ? '每轮 ' + total + ' 次 · 共 ' + rounds + ' 轮 ' + overall + ' 次' : '';
+  for (const row of $('rotation-steps').querySelectorAll('[data-rotation-row]')) {
+    row.querySelector('select').disabled = rotationBusy || !current;
+    row.querySelector('input').disabled = rotationBusy || !current;
+    row.querySelector('button').disabled = rotationBusy;
+  }
+  return { ...config, steps, total, overall, valid };
+}
+function syncRotationPresets(account, force = false) {
+  const saved = savedLineupState(account).saved || {};
+  const presets = saved.presets || [];
+  const raids = saved.trialRaids || [];
+  const key = account + ':' + JSON.stringify(presets.map(preset => [preset.id, preset.name]))
+    + ':' + raids.map(raid => raid.value + ':' + raid.label).join(',');
+  if (!force && key === rotationPresetsKey) return;
+  rotationPresetsKey = key;
+  if (!account || rotationBusy) return;
+  const draft = force ? rotationLoadDraft(account) : rotationDraft();
+  rotationPopulateRaids(account);
+  $('rotation-mode').value = draft.mode;
+  $('rotation-raid').value = draft.raidId ? String(draft.raidId) : '';
+  $('rotation-rounds').value = String(draft.rounds);
+  $('rotation-raid-field').classList.toggle('hidden', draft.mode !== 'trial');
+  const host = clear($('rotation-steps'));
+  for (const entry of (draft.steps.length ? draft.steps : [{ lineupId: '', count: 1 }]).slice(0, ROTATION_LIMIT)) {
+    host.appendChild(rotationRow(account, entry));
+  }
+  if (!force) rotationStoreDraft();
+  paintRotationControls();
+}
+function renderRotationAccount(account) {
+  rotationAccount = account;
+  if (!account) {
+    rotationPresetsKey = null;
+    clear($('rotation-steps'));
+    $('rotation-view').textContent = '请先选择账号';
+    clear($('rotation-progress'));
+    paintRotationControls();
+    return;
+  }
+  syncRotationPresets(account, true);
+  $('rotation-view').textContent = '正在读取状态';
+  paintRotationControls();
+}
+function renderRotation(data) {
+  rotationBusy = !!data.running;
+  const phase = rotationPhaseText[data.lineupPhase];
+  const scope = data.mode === 'trial' ? '试炼' + (data.raidName || '') : '主线';
+  const roundText = data.rounds > 1 ? '第 ' + (data.round || 0) + '/' + data.rounds + ' 轮' : '';
+  $('rotation-view').textContent = [scope,
+    data.stopping ? '正在停止，等待战报和阵容恢复' : data.running ? '轮换挑战中' : '未开启',
+    roundText,
+    data.totalBattles ? '共 ' + data.completedBattles + '/' + data.totalBattles + ' 次' : '', phase,
+    data.reason === '尚未开启' ? '' : data.reason].filter(Boolean).join('　');
+  const progress = clear($('rotation-progress'));
+  const statusText = { running: '执行中', done: '已完成', stopped: '已停止', error: '失败', pending: '等待' };
+  for (const [index, step] of (data.steps || []).entries()) {
+    const line = el('div', 'dim');
+    line.textContent = (index + 1) + '. ' + step.name + ' · 本轮 ' + (step.roundBattles || 0) + '/' + step.count
+      + ' 次 · 累计 ' + (step.battles || 0) + ' 次 · ' + (statusText[step.status] || step.status)
+      + (step.reason && step.status !== 'pending' ? ' · ' + step.reason : '');
+    progress.append(line);
+  }
+  paintRotationControls();
+}
+async function refreshRotation() {
+  if (document.hidden || $('tab-stages').classList.contains('hidden')) return;
+  const version = ++rotationVersion;
+  const account = current;
+  if (rotationAccount !== account) renderRotationAccount(account);
+  else syncRotationPresets(account);
+  if (!account) return;
+  try {
+    const data = await call('/api/stages/rotation');
+    if (current === account && rotationVersion === version) renderRotation(data);
+  } catch (error) {
+    if (current === account && rotationVersion === version) reportError(error);
+  }
+}
+async function rotationCommand(start) {
+  const account = current;
+  const { steps, valid, mode, raidId, rounds } = paintRotationControls();
+  if (start && !valid) {
+    const hint = mode === 'trial' && !(raidId > 0) ? '请选择试炼副本'
+      : !Number.isSafeInteger(rounds) || rounds < 1 || rounds > ROTATION_MAX_ROUNDS ? '挑战轮次须为 1–' + ROTATION_MAX_ROUNDS
+        : '请为每套阵容选择已保存阵容，并填写 1–' + ROTATION_MAX_TOTAL + ' 的整数次数（每轮合计不超过 ' + ROTATION_MAX_TOTAL + ' 次）';
+    reportError(new Error(hint), '轮换挑战');
+    return;
+  }
+  ++rotationVersion;
+  try {
+    const data = await call('/api/stages/rotation/' + (start ? 'start' : 'stop'), {
+      method: 'POST', body: JSON.stringify({ confirm: true, ...(start ? { mode, raidId, rounds, steps } : {}) }),
+    });
+    if (start) rotationStoreDraft();
+    if (account === current) renderRotation(data);
+  } catch (error) {
+    if (account === current) reportError(error);
+  } finally { refreshRotation(); }
+}
+$('rotation-mode').onchange = () => { rotationStoreDraft(); paintRotationControls(); };
+$('rotation-raid').onchange = $('rotation-rounds').oninput = () => { rotationStoreDraft(); paintRotationControls(); };
+$('rotation-add').onclick = () => {
+  if (rotationBusy || !current || $('rotation-steps').querySelectorAll('[data-rotation-row]').length >= ROTATION_LIMIT) return;
+  $('rotation-steps').appendChild(rotationRow(current, { lineupId: '', count: 1 }));
+  rotationStoreDraft();
+  paintRotationControls();
+};
+$('rotation-start').onclick = () => rotationCommand(true);
+$('rotation-stop').onclick = () => rotationCommand(false);
 
 let loopVersion = 0;
 let loopAccount = null,loopFieldDefaults=null;
@@ -3087,6 +3348,7 @@ ${accountAddScript}
 ${accountPickerScript}
 
 // ---- 启动 ------------------------------------------------------------------
+${chatScript}
 ${lineupScript}
 ${progressionScript}
 ${helpTipsScript}
@@ -3143,6 +3405,7 @@ function activateConsolePage(button, resource = selectedResource) {
       }
       refreshManualWorld();
     }
+    if (isResource && resource === 'chat') window.cwChatOpen?.();
     if (target === 'lineups') { void refreshSavedLineups(); syncGameLineupPage(true); }
     if (button.dataset.tab === 'account') {
       renderAccounts();
@@ -3159,7 +3422,7 @@ function activateConsolePage(button, resource = selectedResource) {
     }
     if(target==='giftcodes')void refreshGiftCodes();
     if (target === 'activities') refreshActivities();
-    if (button.dataset.tab === 'stages') {refreshStages();void refreshSavedLineups();}
+    if (button.dataset.tab === 'stages') {refreshStages();refreshRotation();void refreshSavedLineups();}
 }
 document.querySelectorAll('#tabs button').forEach(button => { button.onclick = () => activateConsolePage(button); });
 for(const link of document.querySelectorAll('a[href^="#config-group-"]'))link.onclick=event=>{if(location.hash===link.getAttribute('href')){event.preventDefault();activateConsolePage(document.querySelector('#tabs [data-tab="settings"]'));configApplyHash();}};
@@ -3224,11 +3487,12 @@ setInterval(refreshOverview, 20000);
 setInterval(() => { if (!document.hidden && accounts.some(account => account.status?.reconnecting)) paintConnection(); }, 1000);
 document.addEventListener('visibilitychange',()=>{
   if (document.hidden) return;
-  void refreshAccountStatuses(); refreshLoop(); refreshStages();
+  void refreshAccountStatuses(); refreshLoop(); refreshStages(); refreshRotation();
   if (consoleStore.getState().view.page === 'manual') void loadManualProductionPlan();
 });
 setInterval(() => { void refreshAccountStatuses(); if (!loopReads) refreshLoop(); }, 3000);
 setInterval(refreshStages, 3000);
+setInterval(refreshRotation, 3000);
 </script>
 <script type="module" src="/ui/console-client.js"></script>
 </body>

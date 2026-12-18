@@ -6,9 +6,18 @@ import { automationWireId } from '../../src/automation-policy.mjs';
 import { defaultSettings } from '../../src/automation-settings.mjs';
 
 export function seasonalFixture() {
-  const protocol = loadProtocol(),
-    config = getConfig(),
-    settings = defaultSettings();
+  const loaded = getConfig({ allowStale: true });
+  // 离线夹具只保留配置表与映射，不带不可枚举的 resources，避免 runLoop 校验真实资源新鲜度。
+  // 线上资源会调整走江档位，这里显式补足积分档与广告礼包档，保证离线断言稳定。
+  const giftRows = (loaded.tables.SnowBallGiftCfg?.data ?? []).filter((row) => row.packId !== 1001);
+  giftRows.push({ packId: 1001, name: '广告走江踏浪礼包', price: -1, limitCount: 1, chargeId: '',
+    fixedRewards: [['SNOWBALL_STAMINA', 1]], guildReward: [] });
+  const scoreRows = loaded.tables.SnowBallScoreRewardCfg?.data?.length
+    ? loaded.tables.SnowBallScoreRewardCfg.data : [{ id: 1, score: 200 }];
+  const config = { ...loaded, tables: { ...loaded.tables,
+    SnowBallGiftCfg: { ...loaded.tables.SnowBallGiftCfg, data: giftRows },
+    SnowBallScoreRewardCfg: { ...(loaded.tables.SnowBallScoreRewardCfg ?? {}), data: scoreRows } } };
+  const protocol = loadProtocol(), settings = defaultSettings();
   settings.merchant.enabled = true;
   settings.merchant.fullCargoRoutes = false;
   settings.activityAutomation.beauty = true;

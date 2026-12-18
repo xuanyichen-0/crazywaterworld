@@ -11,6 +11,11 @@ export default defineConfig({
     outDir: "src/ui/dist/client",
     emptyOutDir: true,
     target: "es2022",
+    // 产物由 ui-assets.mjs 以预压缩 + ETag + immutable 长缓存提供，
+    // 不需要 source map 与构建期体积统计；显式关闭可缩短重建时间、减小产物。
+    cssMinify: true,
+    sourcemap: false,
+    reportCompressedSize: false,
     rolldownOptions: {
       input: fileURLToPath(
         new URL("./src/ui/client/entry.ts", import.meta.url),

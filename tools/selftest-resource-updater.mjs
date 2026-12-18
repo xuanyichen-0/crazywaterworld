@@ -415,6 +415,25 @@ try {
       await updater.start(); assert.equal((await updater.check()).status, 'disabled'); await updater.stop();
     } finally { delete process.env.CW_CONFIG_PACK; await f.updater.stop(); }
   });
+  // 1.15.1 起 WorldScenarioCfg 多出 202 这类活动场景，复用 world_map2。
+  // 旧校验把「场景号必须 ≤100」写死，会让整包被判无效、更新永久卡住。
+  await check('活动场景复用同一张地图时不重复下载，也不把整包判为无效', async () => {
+    const f = fixture();
+    f.hook = async (p, value) => {
+      if (/config_cn\/import\//.test(p)) {
+        const table = value.find(row => row[1] === 'WorldScenarioCfg');
+        table[2].data = [{ id: 1, map: 'world_map1' }, { id: 2, map: 'world_map2' }, { id: 202, map: 'world_map2' }];
+      }
+      return null;
+    };
+    const result = await f.updater.check();
+    assert.equal(result.status, 'updated');
+    assert.equal(result.maps, 2, '只下载两张地图');
+    assert.equal(f.calls.filter(url => /world_map\/import\//.test(url)).length, 2);
+    const active = activeResources({ root: f.root, honorOverride: false });
+    assert.deepEqual(active.scenarios, [1, 2], '复用地图的场景号不落进 active.json');
+    assert.ok(active.mapFiles[2], '场景 2 的地图仍可用');
+  });
   await check('控制台启动、状态接口和关闭接入更新器，无需游戏账号', async () => {
     const f = fixture(); process.env.CW_RESOURCE_DIR = f.root;
     const { createConsole } = await import('../src/server.mjs');

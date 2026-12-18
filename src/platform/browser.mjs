@@ -116,6 +116,12 @@ export function openBrowser(url) {
     launch('open', [url], () => {});
     return 'open';
   }
+  // 移动端（Termux 跑在 Android 上）没有 cmd/open，用 Termux 自带的开链接命令。
+  if (process.platform === 'linux') {
+    const opener = process.env.TERMUX_VERSION ? 'termux-open-url' : 'xdg-open';
+    launch(opener, [url], () => {});
+    return opener;
+  }
   const systemDefault = () => launch('cmd', ['/c', 'start', '', url], () => {});
   const app = findAppBrowser();
   if (app) {

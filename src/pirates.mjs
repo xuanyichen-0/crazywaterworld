@@ -372,7 +372,7 @@ export async function inspectHunt(client, config, player, enterMap = false, allo
     const key = huntKey(session, ['fleet', world, fleet.buildingId, positions.map(p => [p.heroId, normalize(p.pos)]), formation?.presetId, normalize(formation?.petUid)]);
     const held = [...session.pending.values()].some(f => f.buildingId === fleet.buildingId);
     const reason = held ? '已派出或尚待确认' : !/^\d+远征船$/.test(fleet.buildingId) ? '无法确认远征舰队建筑' : !(building?.level > 0) ? '舰队建筑尚未建成' :
-      !ids.length && !(allowPreset && formation?.presetId > 0 && !fleet.autoFight?.isOn) ? '请先在「挑战 → 海盗首杀」展开舰队编队，保存这支舰队的首次编队' : fleet.state !== 1 ? '舰队未闲置' :
+      !ids.length && !(allowPreset && formation?.presetId > 0) ? '请先在「挑战 → 海盗首杀」展开舰队编队，保存这支舰队的首次编队' : fleet.state !== 1 ? '舰队未闲置' :
       fleet.treasureLootUid || fleet.chipWar?.rewardTs || fleet.curGridIdx > 0 ? '舰队正在驻守地块或执行其他任务' :
       !(fleet.durability > 0) ? '舰队没有耐久，请先修理' : '';
     const number = /^([1-9]\d*)远征船$/.exec(fleet.buildingId)?.[1];

@@ -101,4 +101,6 @@ export const operationLabels = {
   '/api/loop/auto-start': '设置自动开始挂机', '/api/loop/interval': '设置挂机间隔',
   '/api/login-settings': '保存登录设置',
   '/api/loop/task': '修改自动任务',
+  '/api/snowball': '读取走江踏浪盘面', '/api/snowball/start': '走江踏浪开局', '/api/snowball/step': '走江踏浪执行一步',
+  '/api/snowball/solve': '走江踏浪自动求解', '/api/snowball/claim': '走江踏浪领取积分档奖励',
 };

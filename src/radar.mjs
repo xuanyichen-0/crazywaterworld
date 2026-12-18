@@ -49,8 +49,9 @@ function eventList(info) {
 }
 
 export function freeFleet(fleet) {
+  // autoFight.isOn 是偏好开关，空闲舰队也是 true，不作为占用证据。
   return /^\d+远征船$/.test(fleet?.buildingId ?? '') && fleet.state === 1 && !fleet.repairing
-    && !fleet.autoFight?.isOn && safe(fleet.treasureLootUid) === 0 && !fleet.chipWar
+    && safe(fleet.treasureLootUid) === 0 && !fleet.chipWar
     && !(fleet.curGridIdx > 0) && !(fleet.targetGridIdx > 0) && !(fleet.targetCityId > 0)
     && safe(fleet.durability) !== null && safe(fleet.maxDura) > 0 && fleet.durability <= fleet.maxDura;
 }

@@ -1,0 +1,1475 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>家园工坊 · 挂机控制台</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f4f2; --fg: #1c1c1a; --card: #ffffff; --line: rgba(0,0,0,.10);
+    --muted: #6b7280; --accent: #2563eb; --ok: #15803d; --warn: #b45309; --bad: #b91c1c;
+    --cell: #ffffff; --locked: #e7e5e4; --web: #ede9fe;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16161a; --fg: #ececea; --card: #1e1e23; --line: rgba(255,255,255,.10);
+      --muted: #9ca3af; --accent: #60a5fa; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171;
+      --cell: #26262c; --locked: #2a2a2f; --web: #322a4a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg); padding: 16px 64px 40px 16px;
+    font: 14px/1.55 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  @media (max-width: 720px) { body { padding: 12px 54px 32px 12px; } }
+  a { color: var(--accent); text-decoration: none; }
+  h1 { font-size: 18px; margin: 0; letter-spacing: .02em; }
+  .head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .head .sub { color: var(--muted); font-size: 12.5px; }
+  .grow { flex: 1; }
+  button {
+    font: inherit; cursor: pointer; border-radius: 9px; padding: 7px 12px;
+    border: 1px solid var(--line); background: var(--card); color: var(--fg);
+    transition: background .15s, border-color .15s, opacity .15s;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: transparent; color: #fff; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  input, select {
+    font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line);
+    border-radius: 9px; padding: 6px 9px; width: 74px;
+  }
+  .stats { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  .stat {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 9px 14px; min-width: 92px;
+  }
+  .stat b { display: block; font-size: 19px; font-weight: 650; line-height: 1.2; }
+  .stat span { color: var(--muted); font-size: 12px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); gap: 16px; align-items: start; }
+  /* 窗口不够宽就整栏堆叠，别把右栏挤到窗口外面去 */
+  @media (max-width: 980px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .panel h2 { font-size: 14px; margin: 0 0 10px; font-weight: 650; }
+  .board { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; }
+  .cell {
+    position: relative; aspect-ratio: 1 / 1; border-radius: 9px; background: var(--cell);
+    border: 1px solid var(--line); display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 1px; padding: 3px; overflow: hidden; text-align: center;
+    transition: transform .12s, box-shadow .12s;
+  }
+  .cell .nm { font-size: 10.5px; line-height: 1.1; font-weight: 550; word-break: break-all; max-height: 2.3em; overflow: hidden; }
+  .cell .lv { font-size: 9px; color: var(--muted); line-height: 1; }
+  .cell .gen { position: absolute; top: 1px; right: 3px; font-size: 9px; line-height: 1; color: var(--warn); font-weight: 600; }
+  .cell.s1 { background: var(--web); }
+  .cell.s0 { background: var(--locked); opacity: .75; }
+  .cell.s0::after, .cell.s1::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(45deg, rgba(128,128,128,.14) 0 4px, transparent 4px 9px);
+  }
+  .cell .lock { position: absolute; bottom: 1px; left: 3px; font-size: 8.5px; line-height: 1; opacity: .7; letter-spacing: 0; }
+  .cell.hit { box-shadow: 0 0 0 2px var(--accent); transform: translateY(-1px); }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-top: 10px; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+  /* 这几个 grid 的隐式列默认按内容撑开，下拉里有长选项时会把整栏顶出面板 */
+  .orders { display: grid; gap: 9px; grid-template-columns: minmax(0, 1fr); }
+  .order { border: 1px solid var(--line); border-radius: 11px; padding: 9px 11px; display: grid; gap: 6px; }
+  .order .row1 { display: flex; align-items: center; gap: 6px; font-size: 12.5px; flex-wrap: wrap; }
+  .order .row1 > * { white-space: nowrap; }
+  .order .row1 button { margin-left: auto; }
+  .tag { font-size: 11px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .tag.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
+  .tag.no { color: var(--muted); }
+  .tag.coin { color: #fbbf24; border-color: color-mix(in srgb, #fbbf24 45%, transparent); font-weight: 600; }
+  .bag { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+  .bagItem {
+    display: flex; align-items: center; gap: 8px; padding: 7px 9px;
+    border: 1px solid var(--line); border-radius: 9px; background: var(--bg);
+  }
+  .bagItem .nm { font-size: 12.5px; font-weight: 600; }
+  .bagItem .lv { font-size: 11px; color: var(--muted); }
+  .bagItem .grow { flex: 1; }
+  .bagItem button { font-size: 12px; padding: 3px 9px; }
+  .need { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; }
+  .need i { font-style: normal; color: var(--muted); }
+  .need i.done { color: var(--ok); }
+  .need .ratio { margin-left: auto; font-size: 11px; color: #fbbf24; white-space: nowrap; }
+  .byp {
+    font-style: normal; font-size: 10px; line-height: 1.5; padding: 0 4px; margin-left: 3px;
+    border-radius: 4px; color: #e9a8ff; border: 1px solid color-mix(in srgb, #e9a8ff 45%, transparent);
+    vertical-align: 1px;
+  }
+  .actions { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+  .actions .line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+  .actions .line > span { color: var(--muted); font-size: 12.5px; min-width: 62px; flex: 0 0 auto; }
+  /* 下拉按剩余宽度收缩：选项再长也只截断自己的文字，不会把按钮顶出面板 */
+  .actions select { flex: 1 1 110px; min-width: 0 !important; max-width: 100%; }
+  .actions input { flex: 0 0 74px; width: 74px; }
+  .actions .line > button { flex: 0 0 auto; }
+  #craftGroup { flex: 0 0 96px; }
+  #craftSel { flex: 1 1 120px; }
+  #genSel { flex: 1 1 120px; }
+  .log {
+    margin-top: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 11px; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+    max-height: 210px; overflow: auto; white-space: pre-wrap; color: var(--muted);
+  }
+  .hint { color: var(--muted); font-size: 12px; line-height: 1.6; }
+  .err { color: var(--bad); }
+  .toast {
+    position: fixed; left: 50%; transform: translateX(-50%); bottom: 22px; z-index: 99;
+    background: #111; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 13px;
+    opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 84vw;
+  }
+  .toast.show { opacity: .95; }
+  .toast.bad { background: #7f1d1d; }
+
+  /* ---- 手动操作棋盘 ---- */
+  .cell { cursor: default; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  .cell[data-state="2"][data-piece] { cursor: grab; }
+  .cell[data-state="2"] { cursor: pointer; }
+  .cell[data-state="2"][data-gen="1"] { cursor: copy; }
+  .cell[data-state="2"]:hover { border-color: var(--accent); }
+  .cell.empty[data-state="2"] { border-style: dashed; }
+  .cell.empty[data-state="2"]::before {
+    content: ""; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--line); position: absolute; opacity: .9;
+  }
+  .cell.sel { box-shadow: 0 0 0 2px var(--accent); transform: translateY(-1px); z-index: 3; }
+  .cell.tgt::before {
+    content: ""; position: absolute; inset: 4px; border: 1.5px dotted var(--ok);
+    border-radius: 7px; opacity: .38; pointer-events: none; z-index: 2;
+  }
+  .cell.tgt-merge {
+    background: color-mix(in srgb, var(--ok) 16%, var(--cell));
+    box-shadow: 0 0 0 2px var(--ok); z-index: 2;
+  }
+  .cell.tgt-merge::before { border: 0; }
+  .cell.tgt-merge::after {
+    content: "合"; position: absolute; bottom: 1px; right: 2px; font-size: 9px; font-weight: 700;
+    color: #fff; background: var(--ok); border-radius: 4px; padding: 0 3px; line-height: 1.35;
+  }
+  .cell.drag-src { opacity: .3; }
+  .cell.pair::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 6px; height: 6px;
+    border-radius: 50%; background: var(--ok); opacity: .7;
+  }
+  .cell .use {
+    position: absolute; bottom: 1px; right: 2px; font-size: 8.5px; font-weight: 700;
+    line-height: 1.35; padding: 0 3px; border-radius: 4px;
+    color: #fff; background: var(--warn); pointer-events: none;
+  }
+  .drag-ghost {
+    position: fixed; z-index: 300; pointer-events: none; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 1px; padding: 3px; text-align: center;
+    border: 1px solid var(--accent); border-radius: 9px; background: var(--card);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .28); opacity: .96;
+    transform: translate(-50%, -50%);
+  }
+  .selbar {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px;
+    padding: 8px 10px; border: 1px dashed var(--line); border-radius: 10px; background: var(--bg);
+  }
+  .selbar b { font-size: 13px; }
+  .selbar .hint { flex: 1; min-width: 160px; }
+  .autoline { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12.5px; }
+  .autoline input { width: auto; }
+</style>
+</head>
+<body>
+<div class="head">
+  <div>
+    <h1>家园工坊</h1>
+    <div class="sub" id="sub">读取中…</div>
+  </div>
+  <div class="grow"></div>
+  <label class="autoline" title="每 15 秒自动同步一次棋盘（有选中或正在操作时暂停）">
+    <input type="checkbox" id="autoRefresh" checked>自动刷新
+  </label>
+  <button id="refresh">刷新</button>
+  <a href="/"><button>返回控制台</button></a>
+</div>
+
+<div class="stats" id="stats"></div>
+<div class="panel" id="notice" hidden style="border-color:var(--warn); margin-bottom:14px"></div>
+
+<div class="layout">
+  <div class="panel">
+    <h2>棋盘 <span class="hint" id="boardHint"></span></h2>
+    <div class="board" id="board"></div>
+    <div class="selbar" id="selbar" hidden>
+      <b id="selTitle"></b>
+      <span class="hint" id="selHint"></span>
+      <button id="useBtn" hidden>使用</button>
+      <button id="putBtn" hidden>放入物品栏</button>
+      <button id="selClear">取消选择</button>
+    </div>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--cell)"></i>已解锁</span>
+      <span><i class="dot" style="background:var(--web)"></i>蛛网（半锁）</span>
+      <span><i class="dot" style="background:var(--locked)"></i>锁定</span>
+      <span>右上角 = 生成器（数字为剩余次数，∞ 为无限次）</span>
+      <span><i class="dot" style="background:var(--ok)"></i>绿点 = 棋盘上有同款可合并</span>
+    </div>
+    <div class="hint" style="margin-top:8px">
+      拖拽棋子到同款格 = 合并，拖到空格 = 移动；手机/触屏用「点选 → 点目标格」。
+      点生成器直接产出 1 次（扣 1 体力）；双击体力瓶/家园币可直接使用。
+    </div>
+  </div>
+
+  <div style="display:grid; gap:16px">
+    <div class="panel">
+      <h2>操作</h2>
+      <div class="actions">
+        <div class="line">
+          <span>合并</span>
+          <input id="mergeMax" type="number" min="1" max="30" value="10">
+          <button class="primary" id="mergeBtn">执行合并</button>
+        </div>
+        <div class="line">
+          <span>解锁</span>
+          <input id="unlockMax" type="number" min="1" max="8" value="3">
+          <button id="unlockBtn">拖同款解锁</button>
+        </div>
+        <div class="line">
+          <span>订单</span>
+          <button id="orderBtn">提交可交订单</button>
+        </div>
+        <div class="line">
+          <span>智能订单</span>
+          <button class="primary" id="bestOrderBtn" title="按家园币/体力选择当前最高收益订单，自动补齐材料并提交">自动做最高收益单</button>
+        </div>
+        <div class="hint">智能订单每次完成一单：优先提交已齐材料的订单，否则选择当前可合成且预计体力足够、家园币/体力最高的订单。持续执行请在「挂机配置 → 家园」开启「最高收益订单挂机」；不会自动用钻石买体力。</div>
+        <div class="line">
+          <span>体力</span>
+          <b id="staminaValue" style="min-width:44px">—</b>
+          <button id="staminaBtn">领每日免费体力</button>
+          <button id="staminaPaidBtn" title="花钻石买 100 体力，每天限次">钻石购买</button>
+        </div>
+        <div class="line">
+          <span>生成器</span>
+          <select id="genSel" style="width:auto"></select>
+          <input id="produceTimes" type="number" min="1" max="20" value="1">
+          <button id="produceBtn">点击（扣体力）</button>
+        </div>
+        <div class="line">
+          <span>目标合成</span>
+          <select id="craftGroup" style="width:auto" title="先选类别（棋子分组）"></select>
+          <select id="craftSel" style="width:auto"></select>
+          <button class="primary" id="craftBtn">一键合成</button>
+        </div>
+        <div class="hint" id="craftHint" hidden></div>
+        <div class="hint">合并与解锁不消耗体力；点生成器扣 1 点体力。每日免费体力在游戏内需看广告，这里直接领取，一天一次。体力可以超过 200，但 ≥200 时不再自然恢复。</div>
+        <div class="hint" id="modelHint"></div>
+      </div>
+      <div class="log" id="log">就绪。</div>
+    </div>
+
+    <div class="panel">
+      <h2>订单 <span class="hint" id="orderHint"></span></h2>
+      <div class="orders" id="orders"></div>
+    </div>
+
+    <div class="panel">
+      <h2>物品栏 <span class="hint" id="bagHint"></span>
+        <button id="chestBtn" style="margin-left:auto; font-size:12px" title="把棋盘左上角的宝箱逐个下放到棋盘，再自动存入物品栏">拾取宝箱</button>
+      </h2>
+      <div class="bag" id="bag"></div>
+      <div class="hint" style="margin-top:8px">点「放入棋盘」把物品栏里的棋子取回棋盘（服务端自动挑空格）；选中棋盘上的棋子后，下方信息条也能「放入物品栏」。棋盘左上角出现宝箱时，挂机会先下放再自动存入这里。</div>
+    </div>
+
+    <div class="panel">
+      <h2>商店 <span class="hint" id="shopHint"></span>
+        <button id="shopRefreshBtn" style="margin-left:auto; font-size:12px">刷新商店</button>
+      </h2>
+      <div class="hint" id="shopSub" style="margin-bottom:8px"></div>
+      <div class="orders" id="shop"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const GROUP_COLOR = {
+  '鱼': '#2b7cd3', '鱼皮': '#6b7280', '布': '#b8860b', '纸': '#9ca3af', '家具': '#8b5a2b',
+  '玩具': '#7c3aed', '水': '#0e9aa7', '珍珠': '#d1478a', '金属': '#64748b',
+  '塑料': '#0891b2', '玻璃': '#0ea5e9', '珊瑚': '#f97316',
+};
+let state = null;
+let busy = false;
+let selected = null;      // 当前选中的格子（点选移动用；拖拽时临时复用）
+let drag = null;          // 鼠标拖拽状态
+let suppressClickUntil = 0;
+let autoTimer = null;
+
+function esc(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function cellById(cellId) {
+  return state ? state.cells.find((cell) => cell.cellId === Number(cellId)) || null : null;
+}
+
+function toast(message, bad = false) {
+  const el = $('toast');
+  el.textContent = message;
+  el.className = 'toast show' + (bad ? ' bad' : '');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { el.className = 'toast'; }, 2600);
+}
+
+function log(line) {
+  const el = $('log');
+  const time = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  el.textContent += '\n[' + time + '] ' + line;
+  el.scrollTop = el.scrollHeight;
+}
+
+// 控制台每次启动会换一个版本标识；页面必须带上它，写操作才不会被版本守卫（409）拒绝。
+const initialMeta = document.querySelector('meta[name="cw-console-version"]');
+let consoleVersion = (initialMeta && initialMeta.getAttribute('content')) || '';
+
+function withVersionHeader(options) {
+  const headers = Object.assign({}, (options && options.headers) || {});
+  if (options && options.body !== undefined && !headers['content-type']) headers['content-type'] = 'application/json';
+  if (consoleVersion) headers['x-cw-console-version'] = consoleVersion;
+  return Object.assign({}, options, { headers: headers });
+}
+
+async function readJson(response) {
+  const text = await response.text();
+  try { return JSON.parse(text); } catch { return { error: text.slice(0, 200) }; }
+}
+
+async function api(path, options) {
+  let response = await fetch(path, withVersionHeader(options));
+  let data = await readJson(response);
+  // 实例重启过：服务端会在 409 响应里回传新版本，同步后重试一次（409 在路由执行前拦下，无副作用）。
+  if (response.status === 409 && data && data.code === 'CLIENT_VERSION_MISMATCH') {
+    const fresh = response.headers.get('x-cw-console-version');
+    if (fresh) {
+      consoleVersion = fresh;
+      response = await fetch(path, withVersionHeader(options));
+      data = await readJson(response);
+      if (response.ok) log('检测到控制台已重启，已自动同步版本。');
+    }
+  }
+  if (!response.ok) throw new Error(data.error || ('HTTP ' + response.status));
+  return data;
+}
+
+function renderStats() {
+  const c = state.counts;
+  const items = [
+    [state.stamina && state.stamina.amount != null ? state.stamina.amount : '—', '剩余体力'],
+    [state.wallet && state.wallet.homeCoin != null ? state.wallet.homeCoin : '—', '家园币'],
+    [state.wallet && state.wallet.ruby != null ? state.wallet.ruby : '—', '钻石'],
+    [c.pieceCells, '棋盘棋子'],
+    [c.unlockedCells, '已解锁格'],
+    [c.lockedCells, '锁定格'],
+    [(state.generators || []).length, '生成器'],
+    [state.plan.merges.length, '可合并步骤'],
+    [state.plan.readyOrders.length, '可交订单'],
+  ];
+  $('stats').innerHTML = items.map(([n, label]) => '<div class="stat"><b>' + n + '</b><span>' + label + '</span></div>').join('');
+}
+
+function renderBoard() {
+  const byId = new Map(state.cells.map((cell) => [cell.cellId, cell]));
+  // 同款计数：给「有伴可合」的棋子加个小绿点，手动玩的时候一眼能找到配对
+  const twins = new Map();
+  for (const cell of state.cells) {
+    if (!cell.pieceCfgId || cell.isGenerator || cell.state !== 2) continue;
+    twins.set(cell.pieceCfgId, (twins.get(cell.pieceCfgId) || 0) + 1);
+  }
+  // 选中格如果已经空了/换棋子（比如刚被托管合掉），自动取消选择
+  if (selected) {
+    const keep = byId.get(selected);
+    if (!keep || !keep.pieceCfgId || keep.isGenerator) selected = null;
+    else if (!drag) selectBar(keep);
+  }
+  if (!selected && !drag) $('selbar').hidden = true;
+
+  const parts = [];
+  // cellId = 列号×100 + 行号；网格是 9 列 7 行，必须按「行优先」铺，
+  // 否则 CSS grid 会把整盘按列回绕，格子的位置和真实棋盘完全对不上。
+  for (let row = 1; row <= 7; row += 1) {
+    for (let col = 1; col <= 9; col += 1) {
+      const cellId = col * 100 + row;
+      const cell = byId.get(cellId);
+      if (!cell) { parts.push('<div class="cell empty"></div>'); continue; }
+      const unlocked = cell.state === 2;
+      const name = cell.name || cell.pieceCfgId || '';
+      const cls = ['cell', 's' + cell.state];
+      if (!cell.pieceCfgId) cls.push('empty');
+      if (cell.isGenerator) cls.push('gen');
+      if (cell.state === 2 && cell.pieceCfgId && !cell.isGenerator && (twins.get(cell.pieceCfgId) || 0) >= 2) cls.push('pair');
+      if (selected === cellId) cls.push('sel');
+      if (drag && drag.active && drag.cellId === cellId) cls.push('drag-src');
+      const attrs = ' data-cell="' + cellId + '" data-state="' + cell.state + '"' +
+        ' data-piece="' + esc(cell.pieceCfgId) + '"' +
+        ' data-gen="' + (cell.isGenerator ? 1 : 0) + '"' +
+        ' data-usable="' + (cell.usable ? 1 : 0) + '"';
+      const gen = cell.isGenerator ? '<span class="gen">' + (cell.produceLeft > 0 ? cell.produceLeft + '次' : '∞') + '</span>' : '';
+      const lock = unlocked ? '' : '<span class="lock">' + (cell.state === 1 ? '网' : '锁') + '</span>';
+      const color = GROUP_COLOR[cell.group] || 'var(--muted)';
+      const body = cell.pieceCfgId
+        ? '<span class="nm" style="color:' + color + '">' + esc(name) + '</span>' +
+          '<span class="lv">' + (cell.level ? 'Lv' + cell.level : '') + '</span>' +
+          (cell.usable ? '<span class="use">用</span>' : '')
+        : (unlocked ? '<span class="lv">空</span>' : '');
+      const title = 'cell ' + cellId + ' · ' + (name || '空') + (cell.level ? ' · Lv' + cell.level : '') +
+        (cell.isGenerator ? ' · 生成器（点一下产出 1 次）' : '') + (cell.usable ? ' · 双击使用' : '');
+      parts.push('<div class="' + cls.join(' ') + '"' + attrs + ' title="' + esc(title) + '">' + gen + lock + body + '</div>');
+    }
+  }
+  $('board').innerHTML = parts.join('');
+  if (selected && !drag) markTargets(selected);
+}
+
+// 从道具描述里抠出「+6 体力 / +2 家园币」，按钮上直接写清楚收益
+function useGain(cell) {
+  const hit = /收集\s*(\d+)\s*(?:点|个)?\s*(体力|家园币)/.exec(cell.desc || '');
+  return hit ? { num: Number(hit[1]), unit: hit[2] } : null;
+}
+
+function selectBar(cell) {
+  $('selbar').hidden = false;
+  $('selTitle').textContent = '已选 ' + (cell.name || cell.pieceCfgId) + (cell.level ? ' Lv' + cell.level : '') + ' @' + cell.cellId;
+  const gain = cell.usable ? useGain(cell) : null;
+  $('selHint').textContent = cell.usable
+    ? (gain ? '双击或点右侧按钮使用，获得 ' + gain.num + ' ' + gain.unit : '双击或点右侧按钮使用')
+    : '点同款格合并、点空格移动；点自己取消';
+  const btn = $('useBtn');
+  btn.hidden = !cell.usable;
+  if (cell.usable) btn.textContent = gain ? '使用（+' + gain.num + ' ' + gain.unit + '）' : '使用';
+  // 普通棋子可以收进物品栏（生成器不行，进仓库就再也拿不出来了）
+  const putBtn = $('putBtn');
+  const bag = state && state.warehouse;
+  putBtn.hidden = cell.isGenerator || !bag;
+  if (!putBtn.hidden) {
+    putBtn.disabled = Boolean(bag && bag.full);
+    putBtn.textContent = bag && bag.full ? '物品栏已满' : '放入物品栏';
+  }
+}
+
+function clearSelection() {
+  selected = null;
+  $('selbar').hidden = true;
+  renderBoard();
+}
+
+// 给可落点加高亮：同款=合并，空格=移动，别的棋子=交换
+function markTargets(fromCellId) {
+  const board = $('board');
+  const src = cellById(fromCellId);
+  board.querySelectorAll('.tgt, .tgt-merge').forEach((el) => el.classList.remove('tgt', 'tgt-merge'));
+  if (!src || !src.pieceCfgId) return;
+  // 生成器可以拖动，但只能落到空格：生成器不能合并，交换也容易被服务端拒绝
+  const isGen = Boolean(src.isGenerator);
+  for (const el of board.querySelectorAll('.cell[data-cell]')) {
+    const cellId = Number(el.dataset.cell);
+    if (cellId === fromCellId || el.dataset.state !== '2') continue;
+    const piece = el.dataset.piece;
+    if (!piece) el.classList.add('tgt');
+    else if (!isGen && piece === src.pieceCfgId) el.classList.add('tgt-merge');
+  }
+}
+
+function select(cellId) {
+  const cell = cellById(cellId);
+  if (!cell || !cell.pieceCfgId) return;
+  if (cell.state !== 2) { toast('这一格还没解锁，动不了', true); return; }
+  if (cell.isGenerator) { produce(cellId, 1); return; }
+  selected = cellId;
+  renderBoard();
+  syncDisabled();
+}
+
+// 棋子统一显示成「原名（类型）Lv?」：类型取分组；分组和名字同名时（体力箱/存钱罐/宝箱）
+// 退回棋子类别（生产器/产品/普通/可使用），否则会出现「体力箱（体力箱）」这种废话。
+function pieceLabel(item) {
+  if (!item) return '未知';
+  const name = item.name || item.pieceCfgId || '未知';
+  let group = item.group || '';
+  if (group === name) group = item.type || '';
+  const lv = item.level ? 'Lv' + item.level : '';
+  return name + (group ? '（' + group + '）' : '') + lv;
+}
+
+function renderOrders() {
+  if (!state.orders.length) {
+    $('orders').innerHTML = '<div class="hint">当前没有订单。</div>';
+    return;
+  }
+  $('orders').innerHTML = state.orders.map((order) => {
+    const needs = order.need.map((n) => {
+      const cls = n.have >= n.count ? 'done' : '';
+      const byp = n.byproduct
+        ? '<em class="byp" title="副产品：只能靠主产物生成器副带掉落（约 ' + n.dropRate + '%），每个 1 级折算约 10 体力，不是 1 体力">副产品</em>'
+        : '';
+      return '<i class="' + cls + '" title="' + (n.pieceCfgId || '') + '">' +
+        pieceLabel(n) + byp + ' ' + n.have + '/' + n.count + '</i>';
+    }).join('');
+    const badge = order.ready ? '<span class="tag ok">可交</span>' : '<span class="tag no">缺料</span>';
+    const type = order.kind === 2 ? '双需求' : '单需求';
+    // 家园币收益：协议里不下发 reward，只能按棋子售价合计（限时单含 +50%），所以标「预估」
+    const coin = order.reward != null
+      ? '<span class="tag coin" title="按棋子售价估算，服务端结算可能略有差异">+' + order.reward + ' 家园币</span>'
+      : '';
+    const total = order.stamina != null ? order.stamina : order.remainStamina;
+    const remain = order.remainStamina != null ? order.remainStamina : total;
+    const staminaTag = '<span class="tag" title="按订单全部需求累计体力；括号内是扣除棋盘已有后的缺口">' +
+      (order.ready ? '已齐' : '所需 ' + total + ' 体力' + (remain < total ? '（还差 ' + remain + '）' : '')) + '</span>';
+    const ratio = order.ratio != null
+      ? '<span class="ratio" title="价值期望：预估家园币 ÷ 订单全部需求累计体力（不扣棋盘上已有的材料）；越大越值得做">' + order.ratio + ' 家园币/体力</span>'
+      : (order.ready ? '<span class="ratio" title="材料已齐，直接交单不消耗体力">可直交</span>' : '');
+    const fill = order.ready ? '' :
+      '<button style="font-size:12px" data-craftorder="' + order.slot + '" title="按这条订单的缺口自动合成，先补前置生成器再补材料">一键补齐</button>';
+    return '<div class="order"' +
+      (order.ready ? ' style="border-color:color-mix(in srgb, var(--ok) 45%, var(--line))"' : '') + '>' +
+      '<div class="row1"><b>slot ' + order.slot + '</b>' + badge +
+      '<span class="tag">' + type + '</span>' + staminaTag +
+      coin + fill +
+      '<button style="margin-left:auto;font-size:12px" data-order="' + order.slot + '" data-ready="' + (order.ready ? 1 : 0) + '"' +
+      (order.ready ? '' : ' disabled') + '>交这一单</button></div>' +
+      '<div class="need">' + needs + ratio + '</div></div>';
+  }).join('');
+  const ready = state.plan.readyOrders;
+  $('orderHint').textContent = ready.length ? '可交：slot ' + ready.join(', ') : '';
+}
+
+// 物品栏（仓库）：服务端把它当成「下棋子的候补队列」，取回时由服务端挑空格。
+function renderBag() {
+  const bag = state.warehouse || { pieces: [], cap: 0, used: 0, full: false };
+  const chest = Number(state.chestCount ?? 0);
+  $('bagHint').innerHTML = (bag.cap ? '（' + bag.used + '/' + bag.cap + '）' : '')
+    + (chest > 0 ? ' <span class="tag" style="background:#fef3c7;color:#92400e">左上角宝箱 ' + chest + ' 个</span>' : '');
+  const chestBtn = $('chestBtn');
+  if (chestBtn) {
+    chestBtn.disabled = chest <= 0 || Boolean(bag.full);
+    chestBtn.textContent = chest > 0 ? '拾取宝箱（' + chest + '）' : '拾取宝箱';
+  }
+  if (!bag.pieces.length) {
+    $('bag').innerHTML = '<div class="hint">物品栏是空的。棋盘上选中棋子后点「放入物品栏」，就能先存起来。</div>';
+    return;
+  }
+  const noSpace = !(state.cells || []).some((c) => c.state === 2 && !c.pieceCfgId);
+  $('bag').innerHTML = bag.pieces.map((item) => {
+    const color = GROUP_COLOR[item.group] || 'var(--muted)';
+    return '<div class="bagItem">' +
+      '<span class="nm" style="color:' + color + '">' + pieceLabel(item) + '</span>' +
+      '<span class="lv">' + (item.pieceCfgId || '') + '</span>' +
+      '<span class="grow"></span>' +
+      '<button data-take="' + item.uid + '"' + (noSpace ? ' disabled title="棋盘上没有空格，先合掉或交单"' : '') + '>放入棋盘</button>' +
+      '</div>';
+  }).join('');
+}
+
+function renderGenerators() {
+  const sel = $('genSel');
+  const keep = sel.value; // 重新渲染时保留用户选中的生成器，否则每次操作后会自动跳回第一个
+  // 网/锁格上的生成器同样可以点产出，只是加个「锁」标记提醒
+  const list = state.generators || [];
+  if (!list.length) {
+    sel.innerHTML = '<option value="">无可用生成器</option>';
+    return;
+  }
+  const text = (gen) => gen.pieceCfgId + (gen.locked ? '（锁）' : '') +
+    (gen.unlimited || gen.left < 0 ? '（无限）' : '（剩 ' + gen.left + '）');
+  sel.innerHTML = list.map((gen) =>
+    '<option value="' + gen.cellId + '">' + text(gen) + '</option>'
+  ).join('');
+  if (keep && list.some((gen) => String(gen.cellId) === String(keep))) sel.value = keep;
+}
+
+const CURRENCY = { RUBY: '钻石', GOLD: '金币', HOME_COIN: '家园币', '家园币': '家园币', DUAL_COMBINE_STAMINA: '体力', EXP: '经验' };
+let shopState = null;
+
+function priceText(price) {
+  if (!price || !price.num) return '免费';
+  return price.num + ' ' + (CURRENCY[price.id] || price.id || '资源');
+}
+
+function renderShop() {
+  if (!shopState) {
+    $('shop').innerHTML = '<div class="hint">读取中…</div>';
+    $('shopSub').textContent = '';
+    return;
+  }
+  const next = shopState.nextRefreshTime ? new Date(shopState.nextRefreshTime * 1000) : null;
+  $('shopHint').textContent = '刷新 ' + shopState.refreshTimes + ' 次';
+  $('shopSub').textContent = next ? '下次自然刷新 ' + next.toLocaleString('zh-CN', { hour12: false }) : '';
+  if (!shopState.products.length) {
+    $('shop').innerHTML = '<div class="hint">商店暂时没有商品。</div>';
+    return;
+  }
+  $('shop').innerHTML = shopState.products.map((item) => {
+    const soldOut = item.limitBuyTimes > 0 && item.buyTimes >= item.limitBuyTimes;
+    const limit = item.limitBuyTimes > 0 ? '限购 ' + item.limitBuyTimes : '不限购';
+    const badge = soldOut ? '<span class="tag no">已买完</span>' : '<span class="tag ok">可买</span>';
+    return '<div class="order">' +
+      '<div class="row1"><b title="' + item.asset.id + '">' + pieceLabel(item.asset) +
+      (item.asset.byproduct ? '<em class="byp" title="副产品：只能靠主产物生成器副带掉落">副产品</em>' : '') +
+      (item.asset.num > 1 ? ' ×' + item.asset.num : '') + '</b>' + badge +
+      '<span class="tag">' + limit + '</span><span class="tag">已买 ' + item.buyTimes + '</span>' +
+      '<span style="margin-left:auto; color:var(--warn)">' + priceText(item.price) + '</span>' +
+      '<button data-buy="' + item.id + '" data-soldout="' + (soldOut ? 1 : 0) + '"' + (soldOut ? ' disabled' : '') + '>购买</button></div>' +
+      '</div>';
+  }).join('');
+}
+
+async function loadShop() {
+  try {
+    shopState = await api('/api/homeland/shop');
+    renderShop();
+  } catch (error) {
+    $('shop').innerHTML = '<div class="hint err">商店读取失败：' + error.message + '</div>';
+  }
+}
+
+// 目标合成的选择状态：内容没变就不重建 <select>，否则每次刷新（15 秒 / 任意操作后）
+// 都会把正在展开的下拉弹层替换掉，表现为「点开就没了、选了又跳回去」。
+// 两级：先选类别（棋子分组），再选该类别下的产物。
+let craftPick = '';
+let craftSignature = '';
+let craftGroupPick = '';
+let craftGroupSignature = '';
+
+function craftSelection() {
+  const id = $('craftSel').value;
+  return ((state && state.craftTargets) || []).find((row) => row.pieceCfgId === id) || null;
+}
+
+function craftOptionText(item) {
+  let text = pieceLabel(item);
+  const cost = item.cost != null ? '约 ' + item.cost + ' 体力' : '';
+  if (item.cost != null) text += '（' + (item.byproduct ? '副产品，' : '') + cost + '）';
+  else if (item.owned) text += '（已有）';
+  if (item.blocked) text += item.craftable ? '（超出单次上限）' : '（不可合成）';
+  return text;
+}
+
+// 合成按钮语义只有一种：在当前棋盘上再产出一个同款（允许并存多个）
+function updateCraftButton(picked) {
+  const btn = $('craftBtn');
+  if (!btn) return;
+  btn.disabled = !picked || Boolean(picked.blocked);
+  if (!busy) btn.textContent = '一键合成';
+}
+
+// 选中项的说明：不能合成的原因，或者「要先合出哪台生成器」
+function renderCraftHint(picked) {
+  const el = $('craftHint');
+  if (!el) return;
+  if (!picked) { el.hidden = true; el.textContent = ''; return; }
+  if (picked.blocked) {
+    el.hidden = false;
+    el.textContent = '「' + (picked.name || picked.pieceCfgId) + '」' + picked.blocked;
+    el.classList.add('err');
+    return;
+  }
+  if (picked.requiresGeneratorName) {
+    el.hidden = false;
+    el.textContent = '需要先合出「' + picked.requiresGeneratorName + '」，体力估算已含前置成本。';
+    el.classList.remove('err');
+    return;
+  }
+  // 有限次生成器（海水过滤器 12 次）不够时会在合成过程中自动补造一台，
+  // 这里只是把规则讲清楚，避免看到「剩 6 次」以为合不了 7 级水。
+  const left = Number(picked.generatorLeft);
+  if (!picked.unlimited && Number.isFinite(left) && left > 0
+      && picked.cost != null && Math.ceil(picked.cost) > left) {
+    el.hidden = false;
+    el.textContent = '当前生成器只剩 ' + left + ' 次，不够会自动补造新的（可多台并存，体力估算已含）。';
+    el.classList.remove('err');
+    return;
+  }
+  el.hidden = true;
+  el.textContent = '';
+  el.classList.remove('err');
+}
+
+function renderCraft() {
+  const groupSel = $('craftGroup');
+  const sel = $('craftSel');
+  const list = (state && state.craftTargets) || [];
+  if (!list.length) {
+    craftSignature = '';
+    craftGroupSignature = '';
+    groupSel.innerHTML = '<option value="">类别</option>';
+    sel.innerHTML = '<option value="">没有可合成目标</option>';
+    $('craftBtn').disabled = true;
+    renderCraftHint(null);
+    return;
+  }
+
+  // 第一级：类别（棋子分组）。配置里的 19 个分组全列出来，合不了的标在名字后面
+  const groups = [...new Set(list.map((item) => item.group || '其他'))];
+  const groupLabel = (group) => {
+    const items = list.filter((item) => (item.group || '其他') === group);
+    if (items.some((item) => !item.blocked)) return group;
+    return group + (items.some((item) => item.craftable) ? '（超出上限）' : '（不可合成）');
+  };
+  const groupSignature = groups.join('|');
+  if (groupSignature !== craftGroupSignature) {
+    craftGroupSignature = groupSignature;
+    const previous = craftGroupPick || groupSel.value;
+    groupSel.innerHTML = groups.map((group) =>
+      '<option value="' + group + '">' + groupLabel(group) + '</option>').join('');
+    if (previous && groups.includes(previous)) groupSel.value = previous;
+  }
+  if (!groups.includes(groupSel.value)) groupSel.value = groups[0];
+  craftGroupPick = groupSel.value;
+
+  // 第二级：该类别下的产物（含合不出来的，disabled 但仍然显示）
+  const items = list.filter((item) => (item.group || '其他') === groupSel.value);
+  const signature = items.map((item) =>
+    item.pieceCfgId + ':' + item.cost + ':' + (item.owned ? 1 : 0) + ':' + (item.blocked ? 1 : 0)).join('|');
+  if (signature !== craftSignature) {
+    craftSignature = signature;
+    const previous = craftPick || sel.value;
+    sel.innerHTML = items.map((item) =>
+      '<option value="' + item.pieceCfgId + '"' +
+        (item.blocked ? ' title="' + item.blocked + '"' : '') + '>' +
+        craftOptionText(item) + '</option>'
+    ).join('');
+    // 重建后浏览器会把选中项重置成第一个，恢复用户原来的选择（或上次合成的目标）
+    if (previous && items.some((item) => item.pieceCfgId === previous)) sel.value = previous;
+  }
+  // 用户选过就以他的选择为准，避免被下一次刷新改回去
+  if (craftPick && items.some((item) => item.pieceCfgId === craftPick)) sel.value = craftPick;
+  // 选中项以 DOM 为准；整个类别都不可合成时下拉可能没有值，退回第一项好显示原因
+  const picked = craftSelection() || items[0] || null;
+  if (picked) craftPick = picked.pieceCfgId;
+  renderCraftHint(picked);
+  updateCraftButton(picked);
+}
+
+function setActionsEnabled(on) {
+  ['mergeBtn', 'unlockBtn', 'orderBtn', 'produceBtn'].forEach((id) => {
+    const el = $(id);
+    if (el) el.disabled = !on;
+  });
+}
+
+// 统一收口按钮的可用状态：忙碌时全禁；空闲时按棋盘/订单/商店的真实情况恢复。
+function syncDisabled() {
+  const lock = !!busy;
+  document.querySelectorAll('button').forEach((el) => { el.disabled = lock; });
+  if (lock) return;
+  if (!state) { setActionsEnabled(false); return; }
+  $('produceBtn').disabled = !(state.generators || []).length;
+  const craftPicked = craftSelection();
+  updateCraftButton(craftPicked);
+  $('orderBtn').disabled = !(((state.plan || {}).readyOrders) || []).length;
+  $('bestOrderBtn').disabled = !(state.orders || []).length;
+  document.querySelectorAll('button[data-order]').forEach((el) => { el.disabled = el.dataset.ready !== '1'; });
+  document.querySelectorAll('button[data-buy]').forEach((el) => { el.disabled = el.dataset.soldout === '1'; });
+  const noSpace = !(state.cells || []).some((c) => c.state === 2 && !c.pieceCfgId);
+  document.querySelectorAll('button[data-take]').forEach((el) => { el.disabled = noSpace; });
+  const putBtn = $('putBtn');
+  if (putBtn && !putBtn.hidden) putBtn.disabled = Boolean(state.warehouse && state.warehouse.full);
+  const chestBtn = $('chestBtn');
+  if (chestBtn) chestBtn.disabled = Number(state.chestCount ?? 0) <= 0 || Boolean(state.warehouse && state.warehouse.full);
+}
+
+// 期望值口径提示：让人知道当前的体力单价是「实测」还是「配置」
+function renderModelHint() {
+  const el = $('modelHint');
+  if (!el || !state) return;
+  const stats = state.stats || {};
+  const model = state.costModel || [];
+  const observed = model.filter((row) => row.observed);
+  const parts = [];
+  parts.push(stats.samples
+    ? '掉落采样 ' + stats.samples + ' 次 / ' + stats.generators + ' 台生成器'
+    : '暂无产出采样，按配置掉落率估算');
+  if (observed.length) {
+    parts.push('实测生效：' + observed
+      .sort((a, b) => b.samples - a.samples)
+      .slice(0, 4)
+      .map((row) => row.group + ' ' + row.unit + ' 体力').join('、'));
+  }
+  el.textContent = parts.join(' · ');
+}
+
+function render() {
+  renderStats();
+  renderBoard();
+  renderOrders();
+  renderBag();
+  renderGenerators();
+  renderCraft();
+  renderShop();
+  renderModelHint();
+  syncDisabled();
+  $('staminaValue').textContent = state.stamina && state.stamina.amount != null ? state.stamina.amount : '—';
+  $('sub').textContent = state.counts.pieceCells + ' 个棋子 · 已解锁 ' + state.counts.unlockedCells + '/63 格 · ' + new Date(state.at).toLocaleTimeString('zh-CN', { hour12: false });
+  $('boardHint').textContent = '（9 列 × 7 行 · 可拖拽 / 点选操作）';
+}
+
+async function load({ quiet = false } = {}) {
+  const data = await api('/api/homeland');
+  state = data;
+  if (selected) {
+    const keep = cellById(selected);
+    if (!keep || !keep.pieceCfgId) selected = null;
+  }
+  render();
+  if (!quiet) loadShop();
+  return data;
+}
+
+async function act(label, path, payload) {
+  if (busy) return;
+  busy = true;
+  syncDisabled();
+  log(label + ' 开始…');
+  try {
+    const result = await api(path, { method: 'POST', body: JSON.stringify(Object.assign({ confirm: true }, payload || {})) });
+    // done 里若有 ok:false 的条目，说明同一步既算成功又算失败，这里只按失败展示
+    const done = (result.done || []).filter((step) => step.ok !== false);
+    const failed = result.failed || [];
+    const pending = result.pending || [];
+    for (const step of done) {
+      if (step.kind === 'unlock') log('✓ 解锁 cell ' + step.toCellId + '（' + step.pieceCfgId + '）');
+      else if (step.kind === 'merge') log('✓ 合并 ' + step.pieceCfgId + ' → ' + (step.result || step.nextId) + '（' + step.fromCellId + '→' + step.toCellId + '）');
+      else if (step.slot !== undefined) log((step.skipped ? '· ' : '✓ ') + '交单 slot ' + step.slot + (step.note ? '：' + step.note : ''));
+      else if (step.pieceCfgId) log('✓ 产出 ' + step.pieceCfgId + ' @' + step.landedCellId + '（生成器剩 ' + step.left + '）');
+    }
+    for (const step of pending) log('… 交单 slot ' + step.slot + '：' + (step.note || '请求已发送，待确认'));
+    for (const step of failed) log('✗ ' + (step.error || '失败') + (step.slot !== undefined ? '（slot ' + step.slot + '）' : ''));
+    if (!done.length && !failed.length && !pending.length) log('没有可执行的动作。');
+    const summary = [
+      done.length ? '成功 ' + done.length : '',
+      pending.length ? '待确认 ' + pending.length : '',
+      failed.length ? '失败 ' + failed.length : '',
+    ].filter(Boolean).join('，') || '没有动作';
+    toast(label + '完成：' + summary, failed.length > 0);
+    await load();
+  } catch (error) {
+    log('✗ ' + label + '失败：' + error.message);
+    toast(error.message, true);
+  } finally {
+    busy = false;
+    syncDisabled();
+  }
+}
+
+// ---- 手动操作棋盘：拖拽 / 点选 / 点生成器 / 双击使用 -------------------------
+const boardEl = $('board');
+
+function makeGhost() {
+  const ghost = document.createElement('div');
+  ghost.className = 'drag-ghost';
+  const rect = drag.el.getBoundingClientRect();
+  ghost.style.width = rect.width + 'px';
+  ghost.style.height = rect.height + 'px';
+  ghost.innerHTML = drag.el.innerHTML;
+  document.body.appendChild(ghost);
+  return ghost;
+}
+
+function moveGhost(event) {
+  if (!drag || !drag.ghost) return;
+  drag.ghost.style.left = event.clientX + 'px';
+  drag.ghost.style.top = event.clientY + 'px';
+}
+
+function endDrag(event, cancelled) {
+  if (!drag) return;
+  const wasActive = drag.active;
+  const fromCellId = drag.cellId;
+  const ghost = drag.ghost;
+  drag = null;
+  if (ghost) ghost.remove();
+  boardEl.querySelectorAll('.tgt, .tgt-merge').forEach((el) => el.classList.remove('tgt', 'tgt-merge'));
+  // 只是点了一下（没拖动）：不能在这里重绘棋盘——pointerup 早于 click，
+  // 重绘会把 click 的 target 从 DOM 里摘掉，双击（使用道具）就永远收不到第二次点击。
+  if (!wasActive) return;
+  suppressClickUntil = Date.now() + 350;
+  selected = null;
+  renderBoard();
+  if (cancelled) { log('拖拽已取消'); return; }
+  const under = document.elementFromPoint(event.clientX, event.clientY);
+  const target = under && under.closest ? under.closest('.cell[data-cell]') : null;
+  if (!target) { log('拖到棋盘外，已取消'); return; }
+  const toCellId = Number(target.dataset.cell);
+  if (!toCellId || toCellId === fromCellId) return;
+  if (target.dataset.state !== '2') { toast('目标格还没解锁，不能放棋子', true); return; }
+  const srcCell = cellById(fromCellId);
+  if (srcCell && srcCell.isGenerator && target.dataset.piece) {
+    toast('生成器只能拖到空格（不能合并或交换）', true);
+    return;
+  }
+  doMove(fromCellId, toCellId);
+}
+
+boardEl.addEventListener('pointerdown', (event) => {
+  if (busy || event.pointerType !== 'mouse' || event.button !== 0) return;
+  const el = event.target.closest('.cell[data-cell]');
+  if (!el) return;
+  // 生成器也能拖（换个位置腾格子），但单击仍然是产出；锁定的格子拖不动
+  if (!el.dataset.piece || el.dataset.state !== '2') return;
+  drag = { cellId: Number(el.dataset.cell), el, startX: event.clientX, startY: event.clientY, active: false, ghost: null };
+});
+
+window.addEventListener('pointermove', (event) => {
+  if (!drag) return;
+  if (!drag.active && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 6) return;
+  if (!drag.active) {
+    drag.active = true;
+    drag.ghost = makeGhost();
+    drag.el.classList.add('drag-src');
+    selected = drag.cellId;
+    $('selbar').hidden = true;
+    markTargets(drag.cellId);
+  }
+  moveGhost(event);
+  event.preventDefault();
+});
+
+window.addEventListener('pointerup', (event) => { endDrag(event, false); });
+window.addEventListener('pointercancel', () => { if (drag) { const fake = { clientX: 0, clientY: 0 }; endDrag(fake, true); } });
+
+let lastTap = { cellId: 0, at: 0 };
+
+boardEl.addEventListener('click', (event) => {
+  if (Date.now() < suppressClickUntil) return;
+  if (busy) return;
+  const el = event.target.closest('.cell[data-cell]');
+  if (!el) return;
+  const cellId = Number(el.dataset.cell);
+  const cell = cellById(cellId);
+  // 自己判双击：每次点击都会重绘棋盘，原生 dblclick 的 target 已经被替换掉，收不到事件。
+  const now = Date.now();
+  const isDouble = lastTap.cellId === cellId && now - lastTap.at < 420;
+  lastTap = { cellId, at: now };
+  if (isDouble && cell && cell.usable && cell.state === 2) {
+    lastTap = { cellId: 0, at: 0 };
+    clearSelection();
+    useItem(cellId);
+    return;
+  }
+  if (selected) {
+    if (selected === cellId) { clearSelection(); return; }
+    if (!cell) { clearSelection(); return; }
+    if (cell.state !== 2) { toast('目标格还没解锁，不能放棋子', true); return; }
+    doMove(selected, cellId);
+    return;
+  }
+  if (el.dataset.gen === '1') { produce(cellId, 1); return; }
+  if (!el.dataset.piece) { toast('先点一个有棋子的格子选中，再点这里移动'); return; }
+  if (!cell || cell.state !== 2) { toast('这一格还没解锁，棋子动不了', true); return; }
+  select(cellId);
+});
+
+$('selClear').onclick = clearSelection;
+$('useBtn').onclick = () => {
+  const cellId = selected;
+  if (!cellId) return;
+  clearSelection();
+  useItem(cellId);
+};
+
+$('orders').addEventListener('click', (event) => {
+  const fill = event.target.closest('button[data-craftorder]');
+  if (fill && !busy) { craftForOrder(Number(fill.dataset.craftorder), fill); return; }
+  const button = event.target.closest('button[data-order]');
+  if (!button || busy) return;
+  act('交单', '/api/homeland/order', { slots: [Number(button.dataset.order)] });
+});
+
+// 订单一键补齐：按缺口逐个合出来（棋盘已有的跳过），交单仍由人决定
+async function craftForOrder(slot, button) {
+  if (busy) return;
+  if (!slot) return;
+  const order = (state.orders || []).find((row) => Number(row.slot) === slot);
+  const brief = order
+    ? order.need.map((n) => (n.have >= n.count ? '' : pieceLabel(n) + '×' + (n.count - n.have)))
+      .filter(Boolean).join('、')
+    : '';
+  if (!confirm('为 slot ' + slot + ' 补齐：' + (brief || '缺口材料') + '？\n会消耗体力，棋盘上已有的不会重复合成。')) return;
+  busy = true;
+  syncDisabled();
+  const label = button ? button.textContent : '';
+  if (button) { button.textContent = '补齐中…'; button.disabled = true; }
+  log('开始补齐 slot ' + slot + ' 的材料…');
+  try {
+    const result = await api('/api/homeland/order/craft', {
+      method: 'POST', body: JSON.stringify({ confirm: true, slot }),
+    });
+    for (const row of result.results || []) {
+      if (row.skipped) log('· ' + row.name + ' 已有 ' + row.have + '/' + row.need + '，跳过');
+      else if (row.ok) log('✓ ' + row.name + ' 补齐（消耗 ' + row.used + ' 点体力）');
+      else log('✗ ' + row.name + '：' + (row.error || '未完成'));
+    }
+    if (result.ok) toast('slot ' + slot + ' 材料已补齐，可以交单了', false);
+    else toast(result.error || '补齐未完成', true);
+    await load();
+  } catch (error) {
+    log('✗ 补齐失败：' + error.message);
+    toast(error.message, true);
+  } finally {
+    if (button) { button.textContent = label || '一键补齐'; button.disabled = false; }
+    busy = false;
+    syncDisabled();
+  }
+}
+
+async function doMove(fromCellId, toCellId) {
+  if (busy) return;
+  const src = cellById(fromCellId);
+  const dst = cellById(toCellId);
+  if (!src || !dst) { toast('棋盘已变化，请刷新后重试', true); return; }
+  const merging = src.pieceCfgId && dst.pieceCfgId === src.pieceCfgId;
+  const swapping = dst.pieceCfgId && !merging;
+  const label = merging ? '合并' : (swapping ? '交换' : '移动');
+  busy = true;
+  clearSelection();
+  syncDisabled();
+  log(label + ' ' + (src.name || src.pieceCfgId) + ' @' + fromCellId + ' → ' + toCellId + '…');
+  try {
+    const result = await api('/api/homeland/move', { method: 'POST', body: JSON.stringify({ fromCellId, toCellId }) });
+    if (result.state) state = result.state;
+    if (result.ok) {
+      log('✓ ' + (result.note || label + '完成'));
+      toast(merging ? '合并成功' : (swapping ? '已交换' : '已移动'), false);
+    } else {
+      log('✗ ' + (result.error || result.note || label + '没成功'));
+      toast(result.error || result.note || label + '没成功', true);
+    }
+    if (result.state) render();
+    else await load({ quiet: true });
+  } catch (error) {
+    log('✗ ' + label + '失败：' + error.message);
+    toast(error.message, true);
+    try { await load({ quiet: true }); } catch { /* 拉不到就保持原样 */ }
+  } finally {
+    busy = false;
+    syncDisabled();
+  }
+}
+
+async function produce(cellId, times = 1) {
+  if (busy) return;
+  const gen = state && (state.generators || []).find((item) => item.cellId === cellId);
+  if (!gen) { toast('这一格现在不能产出（可能次数用完了）', true); return; }
+  const stamina = state.stamina && state.stamina.amount;
+  if (stamina != null && stamina < times) {
+    toast('体力不足：剩 ' + stamina + '，需要 ' + times + ' 点', true);
+    return;
+  }
+  busy = true;
+  clearSelection();
+  syncDisabled();
+  log('点生成器 ' + gen.pieceCfgId + ' ×' + times + '…');
+  try {
+    const result = await api('/api/homeland/produce', {
+      method: 'POST',
+      body: JSON.stringify({ confirm: true, cellId, times }),
+    });
+    const done = result.done || [];
+    const failed = result.failed || [];
+    for (const step of done) log('✓ 产出 ' + (step.pieceCfgId || '棋子') + ' @' + (step.landedCellId ?? '?') + '（生成器剩 ' + step.left + '）');
+    for (const step of failed) log('✗ ' + (step.error || '产出失败'));
+    if (done.length) toast('产出 ' + done.length + ' 个');
+    else toast(failed[0]?.error || '没有产出', true);
+    await load();
+  } catch (error) {
+    log('✗ 产出失败：' + error.message);
+    toast(error.message, true);
+  } finally {
+    busy = false;
+    syncDisabled();
+  }
+}
+
+async function useItem(cellId) {
+  if (busy || !cellId) return;
+  const cell = cellById(cellId);
+  const name = cell ? (cell.name || cell.pieceCfgId) : '道具';
+  busy = true;
+  syncDisabled();
+  log('使用 ' + name + '…');
+  try {
+    const result = await api('/api/homeland/use', { method: 'POST', body: JSON.stringify({ cellId }) });
+    if (result.state) state = result.state;
+    if (result.ok) {
+      log('✓ ' + (result.note || ('已使用 ' + name)) +
+        (result.staminaAfter != null ? '（体力 ' + result.staminaAfter + '）' : ''));
+      toast('已使用 ' + name);
+    } else {
+      log('✗ ' + (result.error || result.note || '使用失败'));
+      toast(result.error || result.note || '使用失败', true);
+    }
+    if (result.state) render();
+    else await load({ quiet: true });
+  } catch (error) {
+    log('✗ 使用失败：' + error.message);
+    toast(error.message, true);
+  } finally {
+    busy = false;
+    syncDisabled();
+  }
+}
+
+// 物品栏 → 棋盘（服务端自己挑空格）
+async function takeItem(pieceUid) {
+  if (busy || !pieceUid) return;
+  busy = true;
+  syncDisabled();
+  log('从物品栏放入棋盘…');
+  try {
+    const result = await api('/api/homeland/take', { method: 'POST', body: JSON.stringify({ pieceUid }) });
+    if (result.state) state = result.state;
+    if (result.ok) {
+      log('✓ ' + (result.note || '已放入棋盘'));
+      toast('已放入棋盘');
+    } else {
+      log('✗ ' + (result.error || result.note || '放入失败'));
+      toast(result.error || result.note || '放入失败', true);
+    }
+    if (result.state) render();
+    else await load({ quiet: true });
+  } catch (error) {
+    log('✗ 放入失败：' + error.message);
+    toast(error.message, true);
+  } finally {
+    busy = false;
+    syncDisabled();
+  }
+}
+
+// 棋盘 → 物品栏
+async function putItem(cellId) {
+  if (busy || !cellId) return;
+  const cell = cellById(cellId);
+  const name = cell ? (cell.name || cell.pieceCfgId) : '棋子';
+  busy = true;
+  syncDisabled();
+  log('把 ' + name + ' 放入物品栏…');
+  try {
+    const result = await api('/api/homeland/put', { method: 'POST', body: JSON.stringify({ cellId }) });
+    if (result.state) state = result.state;
+    if (result.ok) {
+      log('✓ ' + (result.note || ('已存入 ' + name)));
+      toast('已存入物品栏');
+    } else {
+      log('✗ ' + (result.error || result.note || '存入失败'));
+      toast(result.error || result.note || '存入失败', true);
+    }
+    if (result.state) render();
+    else await load({ quiet: true });
+  } catch (error) {
+    log('✗ 存入失败：' + error.message);
+    toast(error.message, true);
+  } finally {
+    busy = false;
+    syncDisabled();
+  }
+}
+
+$('bag').addEventListener('click', (event) => {
+  const btn = event.target.closest('button[data-take]');
+  if (!btn || btn.disabled) return;
+  takeItem(Number(btn.dataset.take));
+});
+
+$('putBtn').onclick = () => {
+  const cellId = selected;
+  if (!cellId) return;
+  clearSelection();
+  putItem(cellId);
+};
+
+$('refresh').onclick = async () => {
+  try { await load(); toast('已刷新'); } catch (error) { toast(error.message, true); }
+};
+$('mergeBtn').onclick = () => act('合并', '/api/homeland/merge', { max: Number($('mergeMax').value) || 10 });
+$('unlockBtn').onclick = () => act('解锁', '/api/homeland/unlock', { max: Number($('unlockMax').value) || 3 });
+$('orderBtn').onclick = () => act('交单', '/api/homeland/order', { slots: (state && state.plan.readyOrders) || [] });
+$('bestOrderBtn').onclick = async () => {
+  if (busy) return;
+  if (!confirm('自动选择当前最高收益订单，补齐缺口材料并提交？\n可能消耗体力；不会使用钻石购买体力。')) return;
+  busy = true;
+  syncDisabled();
+  const button = $('bestOrderBtn');
+  button.textContent = '自动合成中…';
+  log('开始选择最高收益订单…');
+  try {
+    const result = await api('/api/homeland/order/auto', {
+      method: 'POST', body: JSON.stringify({ confirm: true }),
+    });
+    const picked = result.selection;
+    if (result.skipped || !picked) {
+      log('· ' + (result.error || '当前没有值得自动合成的订单'));
+      toast(result.error || '当前没有值得自动合成的订单', true);
+      await load();
+      return;
+    }
+    log('✓ 选中 slot ' + picked.slot + '：预估 +' + picked.reward + ' 家园币'
+      + (picked.ready ? '（材料已齐）' : '（' + picked.ratio + ' 家园币/体力）'));
+    for (const row of (result.craft && result.craft.results) || []) {
+      if (row.skipped) log('· ' + row.name + ' 已有 ' + row.have + '/' + row.need + '，无需合成');
+      else if (row.ok) log('✓ ' + row.name + ' 已补齐（消耗 ' + row.used + ' 点体力）');
+    }
+    for (const step of result.done || []) {
+      log((step.skipped ? '· ' : '✓ ') + '交单 slot ' + step.slot + (step.note ? '：' + step.note : ''));
+    }
+    for (const step of result.pending || []) log('… 交单 slot ' + step.slot + '：' + (step.note || '待确认'));
+    // 合成被拒 / 订单刷新取消提交时，把真实原因说清楚，别显示「已完成」。
+    if (result.ok === false) {
+      log('✗ 自动订单未完成：' + (result.error || '未知原因')
+        + '（已完成的合成进度会保留，下一轮重新评估）');
+      toast(result.error || '自动订单未完成', true);
+      await load();
+      return;
+    }
+    const pending = (result.pending || []).length;
+    toast('最高收益订单' + (pending ? '已发送，待确认' : '已完成') + '，消耗 ' + (result.used || 0) + ' 体力', false);
+    await load();
+  } catch (error) {
+    log('✗ 智能订单失败：' + error.message);
+    toast(error.message, true);
+  } finally {
+    button.textContent = '自动做最高收益单';
+    busy = false;
+    syncDisabled();
+  }
+};
+$('staminaBtn').onclick = async () => {
+  if (busy) return;
+  busy = true;
+  syncDisabled();
+  log('领取每日免费体力…');
+  try {
+    const result = await api('/api/homeland/stamina', { method: 'POST', body: JSON.stringify({ confirm: true, action: 'dailyFree' }) });
+    log('✓ 已领取每日免费体力' + (result.gained != null ? ' +' + result.gained : '') + (result.after != null ? '（当前 ' + result.after + '）' : ''));
+    toast('已领取每日免费体力', false);
+    await load();
+  } catch (error) {
+    log('✗ 领体力失败：' + error.message);
+    toast(error.message, true);
+  } finally {
+    busy = false;
+    syncDisabled();
+  }
+};
+$('produceBtn').onclick = () => {
+  const cellId = Number($('genSel').value);
+  if (!cellId) { toast('没有可用生成器', true); return; }
+  act('点生成器', '/api/homeland/produce', { cellId, times: Number($('produceTimes').value) || 1 });
+};
+
+$('staminaPaidBtn').onclick = async () => {
+  if (busy) return;
+  const times = Number((state && state.buyStaminaTimes) || 0);
+  const price = [100, 200, 300][times] != null ? [100, 200, 300][times] : 300;
+  if (!confirm('花 ' + price + ' 钻石购买 100 体力？（今天已买 ' + times + ' 次，限 3 次）')) return;
+  busy = true;
+  syncDisabled();
+  log('钻石购买体力…');
+  try {
+    const result = await api('/api/homeland/stamina', { method: 'POST', body: JSON.stringify({ confirm: true, action: 'paid' }) });
+    log('✓ 购买体力 +' + (result.gained ?? '?') + '（钻石 -' + (result.cost ?? '?') + '，当前体力 ' + (result.staminaAfter ?? '?') + '）');
+    toast('已购买体力', false);
+    await load();
+  } catch (error) {
+    log('✗ 购买体力失败：' + error.message);
+    toast(error.message, true);
+  } finally {
+    busy = false;
+    syncDisabled();
+  }
+};
+
+$('shop').addEventListener('click', async (event) => {
+  const button = event.target.closest('button[data-buy]');
+  if (!button || busy) return;
+  const id = Number(button.dataset.buy);
+  const item = shopState && shopState.products.find((p) => p.id === id);
+  if (!item) return;
+  if (!confirm('花 ' + priceText(item.price) + ' 购买 ' + item.asset.id + ' ×' + item.asset.num + '？')) return;
+  busy = true;
+  button.disabled = true;
+  log('购买 ' + item.asset.id + '…');
+  try {
+    const result = await api('/api/homeland/shop/buy', { method: 'POST', body: JSON.stringify({ confirm: true, id, num: 1 }) });
+    const wallet = result.walletAfter;
+    log('✓ 已买 ' + item.asset.id + (wallet ? '（钻石 ' + wallet.ruby + '，体力 ' + wallet.stamina + '）' : ''));
+    toast('购买成功', false);
+    await load();
+  } catch (error) {
+    log('✗ 购买失败：' + error.message);
+    toast(error.message, true);
+  } finally {
+    busy = false;
+    syncDisabled();
+  }
+});
+
+// 棋盘左上角的宝箱：逐个下放到棋盘，再自动存入物品栏
+$('chestBtn').onclick = async () => {
+  if (busy) return;
+  busy = true;
+  syncDisabled();
+  log('把棋盘左上角的宝箱逐个下放，并存入物品栏…');
+  try {
+    const result = await api('/api/homeland/chest', { method: 'POST', body: JSON.stringify({ max: 10 }) });
+    if (result.state) state = result.state;
+    const items = result.items || [];
+    const failed = result.failed || [];
+    for (const item of items) log('✓ ' + (item.name || item.pieceCfgId) + ' → 物品栏');
+    for (const step of failed) log('✗ ' + (step.error || '失败'));
+    if (!items.length && !failed.length) log('没有待下放的宝箱。');
+    const summary = items.length ? '拾取 ' + items.length + ' 件' : (failed[0]?.error || '没有宝箱');
+    toast(summary, Boolean(failed.length));
+    if (result.state) render();
+    else await load({ quiet: true });
+  } catch (error) {
+    log('✗ 拾取宝箱失败：' + error.message);
+    toast(error.message, true);
+  } finally {
+    busy = false;
+    syncDisabled();
+  }
+};
+
+$('shopRefreshBtn').onclick = async () => {
+  if (busy) return;
+  if (!confirm('刷新商店？前两次免费，之后每次 50 钻石。')) return;
+  busy = true;
+  syncDisabled();
+  log('刷新商店…');
+  try {
+    const result = await api('/api/homeland/shop/refresh', { method: 'POST', body: JSON.stringify({ confirm: true }) });
+    shopState = result.shop || shopState;
+    renderShop();
+    log('✓ 商店已刷新（第 ' + (shopState.refreshTimes + 1) + ' 次）');
+    toast('商店已刷新', false);
+    await load();
+  } catch (error) {
+    log('✗ 刷新失败：' + error.message);
+    toast(error.message, true);
+  } finally {
+    busy = false;
+    syncDisabled();
+  }
+};
+
+$('craftGroup').onchange = () => {
+  craftGroupPick = $('craftGroup').value;
+  craftPick = ''; // 换类别后按该类的第一项重新选
+  renderCraft();
+};
+$('craftGroup').onchange = () => {
+  craftGroupPick = $('craftGroup').value;
+  craftPick = '';
+  renderCraft();
+};
+
+$('craftSel').onchange = () => {
+  craftPick = $('craftSel').value;
+  const picked = craftSelection();
+  renderCraftHint(picked);
+  updateCraftButton(picked);
+};
+
+$('craftBtn').onclick = async () => {
+  if (busy) return;
+  const target = $('craftSel').value;
+  if (!target) { toast('没有可合成目标', true); return; }
+  craftPick = target;
+  const item = (state.craftTargets || []).find((row) => row.pieceCfgId === target);
+  if (item && item.blocked) { toast(item.blocked, true); return; }
+  if (!confirm('合成「' + (item ? item.name : target) + '」，约需 ' + (item ? item.cost : '?') + ' 点体力（按随机损耗估算）。'
+    + '棋盘上已有的同款不会影响这次合成，会再产出一个新的。继续？')) return;
+  busy = true;
+  syncDisabled();
+  // 合成可能跑几十次产出，期间把按钮和下拉都锁住并显示进度，避免以为「点了没反应」
+  const craftBtn = $('craftBtn');
+  craftBtn.textContent = '合成中…';
+  $('craftSel').disabled = true;
+  log('开始合成「' + (item ? item.name : target) + '」…');
+  try {
+    const result = await api('/api/homeland/craft', { method: 'POST', body: JSON.stringify({ confirm: true, target }) });
+    if (result.ok) {
+      log('✓ 合出「' + result.name + '」：消耗 ' + result.used + ' 点体力，合并 ' + result.merged + ' 次，剩余体力 ' + (result.stamina ?? '?'));
+      toast('已合成 ' + result.name, false);
+    } else {
+      log('✗ ' + (result.error || '合成未完成') + (result.used ? '（已消耗 ' + result.used + ' 点体力）' : ''));
+      toast(result.error || '合成未完成', true);
+    }
+    await load();
+  } catch (error) {
+    log('✗ 合成失败：' + error.message);
+    toast(error.message, true);
+  } finally {
+    busy = false;
+    $('craftSel').disabled = false;
+    updateCraftButton(craftSelection());
+    syncDisabled();
+  }
+};
+
+// ---- 自动刷新：托管在跑时能看见棋盘变化，又不打断手动操作 ---------------------
+const AUTO_KEY = 'cw.homeland.auto';
+const autoBox = $('autoRefresh');
+try { autoBox.checked = localStorage.getItem(AUTO_KEY) !== '0'; } catch { /* 无痕模式 */ }
+autoBox.onchange = () => {
+  try { localStorage.setItem(AUTO_KEY, autoBox.checked ? '1' : '0'); } catch { /* ignore */ }
+  scheduleAuto();
+  toast(autoBox.checked ? '已开启自动刷新（15 秒）' : '已关闭自动刷新');
+};
+
+function scheduleAuto() {
+  clearTimeout(autoTimer);
+  if (!autoBox.checked) return;
+  autoTimer = setTimeout(async () => {
+    // 选中/拖拽时暂停，避免把用户正在操作的棋盘换掉；
+    // 下拉框（生成器/目标）展开时也要让一让，否则选项被重建会把弹层关掉。
+    const onSelect = document.activeElement && document.activeElement.tagName === 'SELECT';
+    if (!busy && !drag && !selected && !document.hidden && !onSelect) {
+      try { await load({ quiet: true }); } catch { /* 网络抖动时静默失败 */ }
+    }
+    scheduleAuto();
+  }, 15000);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && !busy && !drag) load({ quiet: true }).catch(() => {});
+});
+
+load().then(() => {
+  scheduleAuto();
+  // 支持 /homeland?cell=402 直接把某一格选中，方便分享定位
+  const jump = Number(new URLSearchParams(location.search).get('cell'));
+  const jumpCell = jump ? cellById(jump) : null;
+  // 生成器的「选中」等于产出一次，深链不能误触，所以只对普通棋子生效
+  if (jumpCell && jumpCell.pieceCfgId && !jumpCell.isGenerator) select(jump);
+}).catch((error) => {
+  $('sub').innerHTML = '<span class="err">读取失败</span>';
+  // 没有棋盘时按钮点了也没意义，直接禁用，避免误以为功能缺失。
+  setActionsEnabled(false);
+  const notice = $('notice');
+  notice.hidden = false;
+  notice.innerHTML =
+    '<h2 style="margin:0 0 6px">无法读取棋盘</h2>' +
+    '<div class="hint err">' + error.message + '</div>' +
+    '<div class="hint" style="margin-top:8px">常见原因：账号未连接游戏、账号已暂停托管，或当前控制台账号还没绑定游戏账号。' +
+    '请先到 <a href="/">控制台</a> 连接后再刷新本页。</div>' +
+    '<div style="margin-top:10px"><button id="retryLoad">重新读取</button></div>';
+  document.getElementById('retryLoad').onclick = () => location.reload();
+  log('加载失败：' + error.message);
+});
+</script>
+</body>
+</html>

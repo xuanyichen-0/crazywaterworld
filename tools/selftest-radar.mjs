@@ -130,9 +130,12 @@ export async function testRadar() {
   const unknownPower = mock({ info: { events: [{ ...event(1), pirate: { type: 1, level: 999 } }] } });
   await run(unknownPower); assert.equal(sends(unknownPower).length, 0);
 
-  const blocked = mock({ fleets: [fleet(1, { durability: 1599 }), fleet(2, { autoFight: { isOn: true } }),
+  const blocked = mock({ fleets: [fleet(1, { durability: 1599 }), fleet(2, { state: 3 }),
     fleet(3, { treasureLootUid: 12 }), fleet(4, { chipWar: {} }), fleet(5, { curGridIdx: 50 }), fleet(6, { state: 2 })] });
   await run(blocked); assert.equal(blocked.writes.length, 0);
+  const preference = mock({ fleets: [fleet(1, { autoFight: { isOn: true } })] });
+  await run(preference);
+  assert.equal(sends(preference).length, 1, 'autoFight 只是偏好开关，不阻止空闲舰队处理情报');
 
   const cancelled = mock();
   await run(cancelled, { enabled: () => !cancelled.calls.includes('AllItemRequest') });

@@ -423,10 +423,14 @@ try {
   assert.equal(loadStore().accounts[0].automation.autoStart, true);
   const secondSettings = await accountApi('settings', undefined, secondRoleId);
   assert.equal(secondSettings.settings.schedule.mail, false);
+  // 新账号默认带低风险任务；显式关闭后才能验证“无自动项目拒绝启动”的分支。
+  for (const key of ['homelandChest', 'homelandOrder', 'homelandStamina', 'onlineWelfare']) secondSettings.settings.schedule[key] = false;
+  await accountApi('settings', { settings: secondSettings.settings, revision: secondSettings.revision, baseRevision: secondSettings.baseRevision }, secondRoleId);
   await assert.rejects(accountApi('accounts/pause', { paused: false, start: true }, secondRoleId), /自动项目/);
   assert.equal(oldRunningClient.connected, true, '目标配置无效时保留原托管');
-  secondSettings.settings.schedule.mail = true;
-  await accountApi('settings', { settings: secondSettings.settings, revision: secondSettings.revision, baseRevision: secondSettings.baseRevision }, secondRoleId);
+  const retrySettings = await accountApi('settings', undefined, secondRoleId);
+  retrySettings.settings.schedule.mail = true;
+  await accountApi('settings', { settings: retrySettings.settings, revision: retrySettings.revision, baseRevision: retrySettings.baseRevision }, secondRoleId);
   await accountApi('accounts/pause', { paused: false, start: true }, secondRoleId);
   await waitForLoop(secondRoleId, 3000000002);
   assert.equal(oldRunningClient.connected, true);

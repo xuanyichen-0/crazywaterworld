@@ -159,15 +159,21 @@ export async function sweepTrials(client, config, level, enabled, log, scheduler
   }
 }
 
-export async function runTrialStages(client, player, config, raidId, { maxFailures = 3, maxWins = Infinity, beforeBattle, signal, enabled = () => true,
+export async function runTrialStages(client, player, config, raidId, { maxFailures = 3, maxWins = Infinity, maxBattles = Infinity, beforeBattle, signal, enabled = () => true,
   schedule = work => work(), wait = sleep, onBattle = () => {}, executeBattle = work => work(), onLineupPhase } = {}) {
   maxFailures = stageFailureLimit(maxFailures);
+  if (maxBattles !== Infinity) {
+    const count = Number(maxBattles);
+    if (!Number.isSafeInteger(count) || count < 1) throw new Error('挑战次数需要填写正整数');
+    maxBattles = count;
+  }
   const definition = config?.tables?.TrialRaidCfg?.data?.find(r => r.raidId === raidId);
   if (!definition) throw new Error('未知试炼副本');
   const stages = raidStages(config, raidId);
   let wins = 0, failures = 0, lastStage = null;
   for (;;) {
     signal?.throwIfAborted();
+    if (wins + failures >= maxBattles) return { wins, failures, reachedLimit: true, reason: `本次已完成 ${wins + failures} 次挑战` };
     if (!enabled() || !client.connected) throw new Error('账号状态已变化，试炼推关已停止');
     const result = await schedule(async () => {
       signal?.throwIfAborted();

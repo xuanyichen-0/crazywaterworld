@@ -15,7 +15,7 @@ export const activityAutomationFields = [
   { key: 'activityAutomation.evilExpel', label: '驱邪除祟', taskKeys: ['evilExpel'] },
   { key: 'activityAutomation.festivalDaily', label: '每日签到与活跃', taskKeys: ['festivalSign', 'festivalActive', 'festivalActiveRewards'] },
   { key: 'activityAutomation.festivalGifts', label: '每日免费礼包', taskKeys: ['festivalGifts', 'festivalFreeGift', 'compassDaily', 'compassAdGift'] },
-  { key: 'activityAutomation.river', label: '走江踏浪', taskKeys: ['riverScore', 'riverPass', 'riverHelp', 'snowballFree'] },
+  { key: 'activityAutomation.river', label: '走江踏浪', taskKeys: ['snowball.enabled', 'snowballPlay', 'riverScore', 'riverPass', 'riverHelp', 'snowballFree'] },
   { key: 'activityAutomation.newbie', label: '新手七日登录', taskKeys: ['newbieLogin'] },
   { key: 'activityAutomation.beauty', label: '海上风采大赛', taskKeys: ['beautyVotes', 'beautyGift'], fields: [
     { key: 'schedule.beautyVotes', label: '每天投给当前最高票选手', taskKeys: ['beautyVotes'],
@@ -25,6 +25,7 @@ export const activityAutomationFields = [
   ] },
   { key: 'activityAutomation.fish', label: '钓鱼图鉴', taskKeys: ['fishBook'] },
   { key: 'activityAutomation.vip', label: 'VIP 每日奖励', taskKeys: ['vipDaily'] },
+  { key: 'activityAutomation.onlineWelfare', label: '在线福利', taskKeys: ['onlineWelfare'] },
   { key: 'activityAutomation.pirates', label: '海盗战报奖励', taskKeys: ['campaignReports', 'battleReportRewards'] },
   { key: 'activityAutomation.openRank', label: '开服冲榜', taskKeys: ['openRankRewards', 'pirateRankRewards', 'warRankRewards'] },
 ];

@@ -55,6 +55,7 @@ export const TASK_TITLES = {
   1015: '城战获得功勋',
   1016: '博物馆探险',
   1017: '参与积分赛',
+  1018: '家园工坊消耗体力',
 };
 
 const RECRUIT_ITEM = '抽卡券';
@@ -338,6 +339,25 @@ export const DAILY_DRIVERS = {
   1015: { id: 1015, title: '城战获得功勋', probes: [], evaluate: automationReason('城战接续（20:00-21:00 限时）', '世界与挑战') },
   1016: { id: 1016, title: '博物馆探险', probes: [], evaluate: automationReason('派遣博物馆探险队', '博物馆') },
   1017: { id: 1017, title: '参与积分赛', probes: [], evaluate: automationReason('积分赛每日挑战', '日常 → 积分赛') },
+  // 1.16.0 新增日常任务：在庇护所（原家园）工坊消耗 20 点体力，主角 20 级开放。
+  // 体力消耗由「挂机配置 → 家园 → 最高收益订单挂机」在执行合成时累计，这里只给出状态与入口指引。
+  1018: {
+    id: 1018,
+    title: '家园工坊消耗体力',
+    probes: [],
+    evaluate({ task, config, player, settings }) {
+      if (task.progress >= task.targetProgress) return { status: 'done' };
+      const required = (config?.tables?.ModuleOpenCfg?.data ?? []).find(row => row.moduleId === '家园')?.playerLevel;
+      if (Number.isSafeInteger(required) && required > 0 && Number.isFinite(player?.level) && player.level < required) {
+        return { status: 'blocked', reason: `主角 ${required} 级后开启（当前 ${player.level} 级）` };
+      }
+      const remaining = Math.max(0, task.targetProgress - task.progress);
+      if (settings?.schedule?.homelandAuto) {
+        return { status: 'waiting', reason: `由「挂机配置 → 家园 → 最高收益订单挂机」自动消耗体力完成（当前 ${task.progress}/${task.targetProgress}，还需 ${remaining} 点）` };
+      }
+      return { status: 'waiting', reason: `可在「挂机配置 → 家园 → 最高收益订单挂机」开启自动消耗体力，或在庇护所（原家园）工坊手动合成消耗剩余 ${remaining} 点体力` };
+    },
+  },
 };
 
 function automationReason(label, group = '联盟') {

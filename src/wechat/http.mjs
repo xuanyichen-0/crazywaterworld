@@ -1,5 +1,5 @@
 // In-process transport for the WeChat/YYB QR handshake. No cookies are persisted.
-const HOSTS = new Set(['open.weixin.qq.com', 'long.open.weixin.qq.com', 'yybadaccess.3g.qq.com']);
+const HOSTS = new Set(['open.weixin.qq.com', 'long.open.weixin.qq.com', 'lp.open.weixin.qq.com', 'yybadaccess.3g.qq.com']);
 const cookieName = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 const cookieValue = /^[\x21-\x7e]*$/;
 const group = host => host.endsWith('.weixin.qq.com') ? 'wechat' : 'yyb';

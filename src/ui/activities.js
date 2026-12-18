@@ -120,6 +120,9 @@ function activityRows() {
   if (current && !rows.some(isGuildShipActivity)) {
     rows.push({ id: 'guildShip', name: '联盟商船', kind: 'limited', settingsOnly: true, taskKeys: [] });
   }
+  if (current && !rows.some(row => row.id === 'onlineWelfare')) {
+    rows.push({ id: 'onlineWelfare', name: '在线福利', kind: 'permanent', taskKeys: ['onlineWelfare'] });
+  }
   const order = Object.keys(activityKinds);
   const states = ['active', 'upcoming', 'ended', 'unknown'];
   return rows.sort((a, b) => states.indexOf(activityLifecycle(a)) - states.indexOf(activityLifecycle(b))

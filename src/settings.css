@@ -30,8 +30,8 @@
 .mainline-progress-stages { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.2fr) repeat(3,minmax(0,1fr)); gap:clamp(2px,1.3cqi,6px); list-style:none; padding:0; text-align:center }
 .mainline-progress-stages li { min-width:0 }
 .mainline-stage-number { display:grid; place-items:center; height:29px; border:1px solid var(--border); border-radius:4px; color:var(--muted-foreground); font-size:clamp(11px,3.8cqi,16px); font-weight:600; font-variant-numeric:tabular-nums }
-.mainline-progress-stages [data-state=passed] .mainline-stage-number { border-color:color-mix(in srgb,#168497 42%,var(--border)); background:color-mix(in srgb,#168497 9%,var(--card)); color:var(--foreground) }
-.mainline-progress-stages [aria-current=step] .mainline-stage-number { border-color:#116676; background:#116676; color:white; font-weight:750 }
+.mainline-progress-stages [data-state=passed] .mainline-stage-number { border-color:color-mix(in srgb,#4d6bfe 42%,var(--border)); background:color-mix(in srgb,#4d6bfe 9%,var(--card)); color:var(--foreground) }
+.mainline-progress-stages [aria-current=step] .mainline-stage-number { border-color:#3b57d9; background:#3b57d9; color:white; font-weight:750 }
 .config-trial-progress { margin-top:14px; padding-top:10px; border-top:1px solid var(--border) }
 .config-trial-progress table { width:100%; margin-top:6px; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums }
 .config-trial-progress :is(th,td) { height:auto; padding:5px 0; text-align:end; vertical-align:middle }
@@ -110,8 +110,8 @@
 .is-editing .config-player-row-actions:not(:empty) { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:4px }
 #config-root .config-player-row-actions button { max-width:100%; height:auto; white-space:normal; overflow-wrap:anywhere }
 .config-player-footer { display:flex; align-items:center; flex-wrap:wrap; gap:0 4px; padding:0 6px; border-top:1px solid var(--border); container:player-footer / inline-size }
-.config-player-footer .config-player-action { border-color:transparent; box-shadow:none; background:transparent; color:#0062be }
-[data-theme=dark] .config-player-footer .config-player-action { color:#75baff }
+.config-player-footer .config-player-action { border-color:transparent; box-shadow:none; background:transparent; color:#3b57d9 }
+[data-theme=dark] .config-player-footer .config-player-action { color:#7f97ff }
 .config-player-footer .config-player-action:hover { background:var(--accent) }
 #config-root .config-player-action { min-height:44px }
 .config-player-footer button:last-child { margin-inline-start:auto }

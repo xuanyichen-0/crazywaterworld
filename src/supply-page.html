@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>补给计算 · 挂机控制台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🧩%3C/text%3E%3C/svg%3E">
+<style>
+  :root { color-scheme: light dark; --bg:#f4f4f2; --fg:#1c1c1a; --card:#fff; --line:rgba(0,0,0,.10); --muted:#6b7280; --accent:#2563eb; --ok:#15803d; --warn:#b45309; --bad:#b91c1c; --soft:#f3f4f6; --chip:#eef2f7; --shadow:0 1px 2px rgba(0,0,0,.05); }
+  @media (prefers-color-scheme: dark){ :root{ --bg:#16161a; --fg:#ececea; --card:#1e1e23; --line:rgba(255,255,255,.10); --muted:#9ca3af; --accent:#60a5fa; --ok:#4ade80; --warn:#fbbf24; --bad:#f87171; --soft:#26262c; --chip:#2a2a31; --shadow:none; } }
+  *{box-sizing:border-box} html,body{margin:0}
+  body{background:var(--bg);color:var(--fg);font:14px/1.55 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;padding-bottom:48px}
+  a{color:var(--accent);text-decoration:none} h1{font-size:18px;margin:0} h2{font-size:14px;margin:0 0 10px;font-weight:650}
+  .topbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0;z-index:20}
+  .topbar .sub{color:var(--muted);font-size:12.5px} .topbar .grow{flex:1}
+  .wrap{max-width:1100px;margin:16px auto 0;padding:0 16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;box-shadow:var(--shadow);margin-bottom:12px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap} .muted{color:var(--muted);font-size:12.5px}
+  .field{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted)}
+  input,select{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 8px;width:100%}
+  button{font:inherit;cursor:pointer;border-radius:9px;padding:7px 12px;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+  button:hover{border-color:var(--accent)} button.primary{background:var(--accent);border-color:transparent;color:#fff}
+  button.sm{padding:3px 8px;font-size:12.5px;border-radius:7px} button:disabled{opacity:.45;cursor:not-allowed}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px} .tabs button.on{background:var(--accent);color:#fff;border-color:transparent}
+  .pane{display:none} .pane.on{display:block}
+  .chips{display:flex;flex-wrap:wrap;gap:6px} .chip{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;border:1px solid var(--line);background:var(--chip);font-size:12.5px;cursor:pointer;user-select:none}
+  .chip.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent);font-weight:600}
+  .chip.static{cursor:default}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:8px 0}
+  .kpi{background:var(--soft);border-radius:10px;padding:8px 10px} .kpi .k{font-size:11.5px;color:var(--muted)} .kpi .v{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.3}
+  .board{display:grid;gap:3px;width:max-content;margin:10px 0} .board i{width:26px;height:26px;border-radius:5px;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:10px;font-style:normal;color:#fff}
+  table{width:100%;border-collapse:collapse;font-size:13px} th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top} th{color:var(--muted);font-weight:600;font-size:12px} tr:last-child td{border-bottom:0} td.num{text-align:right;font-variant-numeric:tabular-nums}
+  .table-wrap{overflow-x:auto} .note{font-size:12.5px;color:var(--muted);margin:4px 0} .note.warn{color:var(--warn)} .empty{color:var(--muted);padding:10px 0}
+  .err{color:var(--bad);font-size:13px} .status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted);margin-right:6px}
+  .status-dot.ok{background:var(--ok)} .status-dot.warn{background:var(--warn)}
+  .shape-mini{display:inline-grid;gap:1px;vertical-align:middle;margin-right:6px} .shape-mini i{width:6px;height:6px;border-radius:2px;background:color-mix(in srgb,var(--sc) 25%,transparent)} .shape-mini i.f{background:var(--sc)}
+  .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <h1>🧩 补给计算</h1>
+  <span class="sub">读取当前账号游戏内补给，生成摆法与穿戴方案（只读，不消耗道具）</span>
+  <span class="grow"></span>
+  <span class="sub"><span class="status-dot" id="dot"></span><span id="acct">读取中…</span></span>
+  <button class="sm" id="refresh">读取游戏补给</button>
+  <a href="/" title="返回控制台">返回控制台</a>
+</div>
+<div class="wrap">
+  <div class="card" id="notice" hidden></div>
+  <div class="tabs" id="tabs">
+    <button type="button" data-pane="puzzle" class="on">拼图摆法 · 穿戴方案</button>
+    <button type="button" data-pane="compose">合成计算</button>
+    <button type="button" data-pane="produce">生产期望</button>
+    <button type="button" data-pane="ref">规则速查</button>
+  </div>
+
+  <div class="pane on" data-pane="puzzle">
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <div class="field" style="min-width:220px"><label for="hero">按英雄推荐词条加权（可选）</label>
+          <select id="hero"><option value="">不指定（按通用词条权重）</option></select></div>
+        <div class="field" style="min-width:170px"><label for="heroWeight">推荐强度：<b id="heroWeightVal">100%</b></label>
+          <input type="range" id="heroWeight" min="0" max="200" step="25" value="100"></div>
+        <div class="row"><button class="primary" id="calc">算最优摆法</button></div>
+      </div>
+      <div class="chips" id="heroRec" style="margin-top:8px"></div>
+      <p class="note" id="bagInfo" style="margin-top:10px">尚未读取游戏补给。</p>
+    </div>
+    <div class="card">
+      <h2>① 最优摆法（6×6 盘面）</h2>
+      <div id="board"></div>
+      <div id="puzzleResult"></div>
+    </div>
+    <div class="card">
+      <h2>② 穿戴方案（哪件补给穿到哪件英雄的槽位）</h2>
+      <p class="note">按摆法给出建议穿戴的补给清单；游戏内实际穿戴位置由你在英雄界面确认。已穿戴补给见下方。</p>
+      <div class="table-wrap"><table id="wearTable"><thead><tr><th>形状</th><th>星级</th><th>词条（推定为）</th><th>推荐位次</th><th>占用格</th><th>补给 UID</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div class="card">
+      <h2>③ 当前已穿戴补给（来自 AllHero 只读拉取）</h2>
+      <div class="table-wrap"><table id="wornTable"><thead><tr><th>英雄</th><th>槽位</th><th>形状</th><th>补给 UID</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </div>
+
+  <div class="pane" data-pane="compose">
+    <div class="card">
+      <h2>合成计算（3 合 1，按星级链）</h2>
+      <p class="note">填写各星级补给数量，计算合成到目标星级所需的金币与剩余件数。此页本地计算，不读取游戏库存。</p>
+      <div id="composeInputs" class="grid2"></div>
+      <div class="row" style="margin-top:10px"><div class="field" style="min-width:200px"><label for="composeTarget">目标星级</label><select id="composeTarget"></select></div><button class="primary" id="composeCalc">计算合成</button></div>
+      <div id="composeResult" style="margin-top:12px"></div>
+    </div>
+  </div>
+
+  <div class="pane" data-pane="produce">
+    <div class="card">
+      <h2>生产期望（碎片 / 垃圾袋 → 补给）</h2>
+      <p class="note">填写碎片与垃圾袋数量，计算本周可获得的补给产出与积分。此页本地计算。</p>
+      <div id="produceInputs" class="grid2"></div>
+      <div class="row" style="margin-top:10px"><button class="primary" id="produceCalc">计算产出</button></div>
+      <div id="produceResult" style="margin-top:12px"></div>
+    </div>
+  </div>
+
+  <div class="pane" data-pane="ref">
+    <div class="card"><h2>词条权重与英雄推荐</h2><div id="refTraits"></div></div>
+    <div class="card"><h2>合成规则</h2><div id="refCompose"></div></div>
+  </div>
+</div>
+<script>
+/*__TOOLS_CALC__*/
+(function(){
+  const $ = (s,r)=>(r||document).querySelector(s);
+  const $$ = (s,r)=>Array.from((r||document).querySelectorAll(s));
+  const esc = s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const num = (v,def=0)=>{ const n=parseFloat(v); return isFinite(n)?n:def; };
+  let state = { supplies: [], plan: null, worn: [], heroIds: [], shapeById: null };
+
+  function shapeMini(cells,gw,gh,color){
+    let out='<span class="shape-mini" style="--sc:'+color+';grid-template-columns:repeat('+gw+',6px)">';
+    for(let y=0;y<gh;y++)for(let x=0;x<gw;x++)out+='<i class="'+(cells.some(c=>c[0]===x&&c[1]===y)?'f':'')+'"></i>';
+    return out+'</span>';
+  }
+  function shapeInfo(name){ return supplyShapeList().find(s=>s.name===name); }
+
+  const PAGE_VERSION = (document.querySelector('meta[name="cw-console-version"]')||{}).content || '';
+  async function api(path){
+    const res = await fetch(path, { headers: PAGE_VERSION ? { 'x-cw-console-version': PAGE_VERSION } : {} });
+    if(!res.ok){ let t=await res.text(); try{t=JSON.parse(t).error||t}catch{}; throw new Error(t.slice(0,300)); }
+    return res.json();
+  }
+  function setStatus(ok,text){ $('#dot').className='status-dot '+(ok?'ok':'warn'); $('#acct').textContent=text; }
+  function renderHeroRec(){
+    const name=$('#hero').value, box=$('#heroRec');
+    if(!name){ box.innerHTML='<span class="muted">未指定英雄：按通用词条权重排序。</span>'; return; }
+    const rec=supplyRecTraits(name), w=num($('#heroWeight').value,100)/100;
+    if(!rec.length){ box.innerHTML='<span class="muted">「'+esc(name)+'」暂无推荐词条数据，按通用权重排序。</span>'; return; }
+    box.innerHTML=rec.map((t,i)=>'<span class="chip static'+(i===0?' on':'')+'" title="加权 '+supplyHeroTraitWeight(t,name,w)+' 分">'+esc((i+1)+'. '+t)+'</span>').join('');
+  }
+
+  async function load(refresh){
+    const hero = $('#hero').value || '';
+    const heroWeight = num($('#heroWeight').value,100)/100;
+    setStatus(false, refresh?'读取中…':'读取中…');
+    try{
+      const data = await api('/api/supply?refresh='+(refresh?1:0)+(hero?'&hero='+encodeURIComponent(hero):'')+'&heroWeight='+heroWeight);
+      state.supplies = data.supplies||[]; state.plan = data.plan||null;
+      state.worn = data.worn||[]; state.heroIds = data.heroIds||[];
+      const stock = (data.supplyCount!=null?data.supplyCount:data.bagCount)||0;
+      setStatus(data.connected, data.connected?('库存 '+stock+' · 已穿戴 '+(data.wornCount||0)+' · 英雄 '+state.heroIds.length):'未连接');
+      if(data.hint){ const n=$('#notice'); n.hidden=false; n.innerHTML='<span class="muted">'+esc(data.hint)+'</span>'; }
+      else $('#notice').hidden=true;
+      $('#bagInfo').textContent = '补给库存 '+stock+' 件（含已穿戴 '+(data.wornCount||0)+' 件）；可参与拼图 '+((data.plan&&data.plan.stats&&data.plan.stats.usable)||0)+' 件。库存来自游戏「垃圾回收站合成 / 英雄养成→补给」界面读取的同一份数据。';
+      renderWorn();
+      if(state.plan) renderPlan();
+    }catch(e){ setStatus(false,'读取失败'); $('#notice').hidden=false; $('#notice').innerHTML='<span class="err">'+esc(e.message)+'</span>'; }
+  }
+
+  function renderPlan(){
+    const plan=state.plan, res=plan.result, board=res.board;
+    // 棋盘
+    const grid=$('#board');
+    const occ={};
+    for(const it of (res.layout||[]))for(const [x,y] of (it.cells||[]))occ[x+','+y]=it;
+    let html='<div class="board" style="grid-template-columns:repeat('+board.cols+',26px)">';
+    for(let y=0;y<board.rows;y++)for(let x=0;x<board.cols;x++){
+      const it=occ[x+','+y];
+      if(it)html+='<i style="background:'+(it.color||'#2563eb')+'" title="'+esc(it.name+' ('+it.trait+')')+'">'+esc((it.name||'').slice(0,1))+'</i>';
+      else html+='<i></i>';
+    }
+    html+='</div>'; grid.innerHTML=html;
+    // 统计与说明
+    const st=plan.stats, rec=res.heroRecommendation;
+    let r='';
+    if(rec){
+      const hits=(res.layout||[]).filter(it=>it.rank>=0);
+      r+='<p class="note"><span class="chip on">已按 '+esc(rec.heroName)+' 推荐加权 '+Math.round(rec.strength*100)+'%</span> 命中推荐 '+hits.length+'/'+(res.layout||[]).length+' 件'
+        +(hits.length?'（'+hits.map(it=>esc(it.trait)+' 第'+(it.rank+1)+'位').join('、')+'）':'')+'。</p>';
+    }
+    r+='<div class="kpis"><div class="kpi"><div class="k">游戏补给</div><div class="v">'+st.gameSupplies+'</div></div>'
+      +'<div class="kpi"><div class="k">可拼图</div><div class="v">'+st.usable+'</div></div>'
+      +'<div class="kpi"><div class="k">已摆放</div><div class="v">'+st.placed+'</div></div>'
+      +'<div class="kpi"><div class="k">占用格</div><div class="v">'+st.cellsUsed+'</div></div></div>';
+    r+='<ul class="notes">'+res.notes.map(n=>'<li>· '+esc(n)+'</li>').join('')+'</ul>';
+    $('#puzzleResult').innerHTML=r;
+    // 穿戴方案
+    const tb=$('#wearTable tbody');
+    tb.innerHTML = plan.wear.length ? plan.wear.map(w=>{
+      const info=shapeInfo(w.name);
+      const mini=info?shapeMini(info.cells,Math.max(...info.cells.map(c=>c[0]))+1,Math.max(...info.cells.map(c=>c[1]))+1,'#2563eb'):'';
+      const rank=w.rank>=0?('第 '+(w.rank+1)+' 位'):'—';
+      return '<tr><td>'+mini+esc(w.name)+'</td><td>'+esc(w.star||'—')+'</td><td>'+esc(w.trait||'—')+'</td><td>'+rank+'</td><td>'+(w.cells?w.cells.length:0)+' 格</td><td>'+esc(w.uid||'—')+(w.locked?' 🔒':'')+'</td></tr>';
+    }).join('') : '<tr><td colspan="6" class="empty">没有可穿戴的补给。</td></tr>';
+  }
+
+  function renderWorn(){
+    const tb=$('#wornTable tbody');
+    tb.innerHTML = state.worn.length ? state.worn.map(w=>{
+      const info=shapeInfo(''); const sup=state.supplies.find(s=>s.uid===w.uid);
+      return '<tr><td>'+esc(w.heroId)+'</td><td>'+esc(w.pos)+'</td><td>'+esc(sup?sup.shape:('形状#'+w.shapeId))+'</td><td>'+esc(w.uid)+'</td></tr>';
+    }).join('') : '<tr><td colspan="4" class="empty">未读取到已穿戴补给（读取时会自动拉取英雄列表）。</td></tr>';
+  }
+
+  // ---- 合成 / 生产 / 速查（本地） ----
+  function initCompose(){
+    const ref=TOOLS_DATA.supplyRef;
+    $('#composeInputs').innerHTML=ref.chain.map((tier,i)=>'<div class="field"><label>'+esc(tier)+' 数量</label><input type="number" min="0" value="0" data-compose="'+i+'"></div>').join('');
+    $('#composeTarget').innerHTML=ref.chain.map((tier,i)=>'<option value="'+i+'">'+esc(tier)+'</option>').join('');
+    $('#composeTarget').value=String(ref.chain.length-1);
+  }
+  function calcCompose(){
+    const counts={}; $$('[data-compose]').forEach(inp=>counts[inp.dataset.compose]=num(inp.value));
+    const r=supplyComposePlan({counts,targetIndex:num($('#composeTarget').value)});
+    let h='<div class="kpis"><div class="kpi"><div class="k">目标产出</div><div class="v">'+r.made+'</div><div class="s">'+esc(r.targetTier)+'</div></div>'
+      +'<div class="kpi"><div class="k">消耗金币</div><div class="v">'+fmtInt(r.gold)+'</div></div></div>';
+    h+='<div class="table-wrap"><table><thead><tr><th>合成</th><th class="num">次数</th><th class="num">金币</th></tr></thead><tbody>'
+      +r.steps.map(s=>'<tr><td>'+esc(s.from)+' → '+esc(s.to)+'</td><td class="num">'+s.made+'</td><td class="num">'+fmtInt(s.gold)+'</td></tr>').join('')
+      +'</tbody></table></div>';
+    h+='<p class="note">剩余：'+r.leftovers.map(l=>esc(l.tier)+'×'+l.count).join('、')+'</p>';
+    $('#composeResult').innerHTML=h;
+  }
+  function initProduce(){
+    const ref=TOOLS_DATA.supplyRef;
+    const shards=['稀有','史诗','传说'], bags=['普通','优秀','稀有','史诗','传说'];
+    let h='';
+    for(const q of shards)h+='<div class="field"><label>'+q+'碎片</label><input type="number" min="0" value="0" data-shard="'+q+'"></div>';
+    for(const q of bags)h+='<div class="field"><label>'+q+'垃圾袋</label><input type="number" min="0" value="0" data-bag="'+q+'"></div>';
+    $('#produceInputs').innerHTML=h;
+  }
+  function calcProduce(){
+    const shards={},bags={};
+    $$('[data-shard]').forEach(i=>shards[i.dataset.shard]=num(i.value));
+    $$('[data-bag]').forEach(i=>bags[i.dataset.bag]=num(i.value));
+    const r=supplyProductionPlan({shards,bags});
+    let h='<div class="kpis"><div class="kpi"><div class="k">生产进度</div><div class="v">'+r.progress+'</div></div>'
+      +'<div class="kpi"><div class="k">普通生产</div><div class="v">'+r.normal+'</div></div>'
+      +'<div class="kpi"><div class="k">高级生产</div><div class="v">'+r.senior+'</div></div>'
+      +'<div class="kpi"><div class="k">预计积分</div><div class="v">'+fmtInt(r.points)+'</div></div></div>';
+    h+='<p class="note">碎片已用 '+r.usedShards+'/800，本周剩余额度 '+r.shardLeft+'；距下次高级生产还需 '+r.nextSenior+' 次普通生产。</p>';
+    $('#produceResult').innerHTML=h;
+  }
+  function initRef(){
+    const d=supplyData();
+    let h='<div class="table-wrap"><table><thead><tr><th>词条</th><th class="num">权重</th></tr></thead><tbody>'
+      +supplyTraits().map(t=>'<tr><td>'+esc(t)+'</td><td class="num">'+(d.traitWeights[t]||'')+'</td></tr>').join('')
+      +'</tbody></table></div>';
+    h+='<p class="note">选英雄后按该英雄的推荐词条顺序额外加权：第 1 推荐约 +150 分（可跨一个星级差），其后递减，非推荐词条降权；推荐强度 0%～200% 可调，0% 即完全按星级与通用权重。星级仍是基础（每级 100 分）。</p>';
+    $('#refTraits').innerHTML=h;
+    const ref=TOOLS_DATA.supplyRef;
+    $('#refCompose').innerHTML='<p class="note">合成链：'+ref.chain.map(esc).join(' → ')+'</p>'
+      +'<p class="note">每 3 件低星合成 1 件高星；碎片与垃圾袋按进度产出，普通生产每 '+ref.params.perProduce+' 进度 1 次，每 '+ref.params.seniorEvery+' 次普通生产触发 1 次高级生产。</p>';
+  }
+
+  // ---- 事件 ----
+  $$('#tabs button').forEach(b=>b.onclick=()=>{ $$('#tabs button').forEach(x=>x.classList.toggle('on',x===b)); $$('.pane').forEach(p=>p.classList.toggle('on',p.dataset.pane===b.dataset.pane)); });
+  $('#hero').innerHTML+=(TOOLS_DATA.supply.heroes||[]).map(h=>'<option value="'+esc(h.name)+'">'+esc(h.name)+' · '+esc(h.quality)+'</option>').join('');
+  $('#calc').onclick=()=>load(false);
+  $('#refresh').onclick=()=>load(true);
+  $('#hero').onchange=()=>{ renderHeroRec(); load(false); };
+  $('#heroWeight').oninput=()=>{ $('#heroWeightVal').textContent=$('#heroWeight').value+'%'; renderHeroRec(); };
+  $('#heroWeight').onchange=()=>load(false);
+  $('#composeCalc').onclick=calcCompose;
+  $('#produceCalc').onclick=calcProduce;
+  initCompose(); initProduce(); initRef(); renderHeroRec(); calcCompose(); calcProduce();
+  load(false);
+})();
+</script>
+</body>
+</html>

@@ -2,6 +2,7 @@ import { toNumber } from './client.mjs';
 import { uidText, wireUid } from './hero-equipment.mjs';
 import { filterOpponentsByPower } from './opponent-power.mjs';
 import { bestLeagueOrder, leagueFormationOrder, leagueTeamPowers, recoverLeagueOrder, rivalTeamPowers, withLeagueOrder } from './league-order.mjs';
+import { readDiamondBalance } from './goods-purchase.mjs';
 
 const label = '积分赛每日挑战';
 const serverNow = client => (Date.now() + (client.serverClockOffsetMs || 0)) / 1000;
@@ -25,6 +26,69 @@ function challengeReason(state, options, now) {
   if (!(info.top10?.length > 1)) return '当前分组参赛人数不足';
   if (!integer(tickets) || tickets < 1) return '积分赛挑战券不足或未能确认余额';
   return '';
+}
+
+// ---- 积分赛挑战券自动购买 -----------------------------------------------------
+// 跨服积分赛每场 1 张券（AllResource res=6），券不足时可用 LeagueBuyPointRequest{count}
+// 花钻石买（价格取自 LeagueBuyPointCfg 的 times=1 档，当前 50 钻/张）。
+// 竞技场（Arena，res=5）服务端没有购买接口，那边不走这里。
+const LEAGUE_TICKET_RES = 6;
+const LEAGUE_TICKET_BUDGET = 'leagueTicketBuys';
+const buyCooldown = new WeakMap();
+
+function leagueTicketPrice(config) {
+  const rows = config?.tables?.LeagueBuyPointCfg?.data ?? [];
+  const row = rows.find(item => Number(item?.times) === 1);
+  const price = Number(row?.price);
+  return Number.isSafeInteger(price) && price > 0 ? price : null;
+}
+
+async function readLeagueTickets(client) {
+  const reply = await client.request('AllResourceRequest', {}, 'AllResourceResponse');
+  const row = (reply?.list ?? []).find(item => Number(item.res) === LEAGUE_TICKET_RES);
+  const amount = row == null ? NaN : toNumber(row.amount);
+  return Number.isSafeInteger(amount) && amount >= 0 ? amount : null;
+}
+
+export async function buyLeagueTicket(client, config, options, ledger, enabled) {
+  const limit = Math.max(0, Math.trunc(Number(options?.buyTicketLimit) || 0));
+  if (!(limit > 0)) return { skipped: true, reason: '每日自动购买上限为 0' };
+  const price = leagueTicketPrice(config);
+  if (!price) return { skipped: true, reason: '缺少积分赛买点价格配置（LeagueBuyPointCfg）' };
+  const used = Number(ledger?.snapshot?.().counters?.[LEAGUE_TICKET_BUDGET] ?? 0);
+  if (used >= limit) return { skipped: true, reason: `今日已自动买 ${used} 张，达到上限 ${limit}` };
+  const pending = buyCooldown.get(client);
+  if (pending && Date.now() - pending.at < 60_000) {
+    return { skipped: true, reason: '刚买过挑战券，等待到账（1 分钟内不重复购买）' };
+  }
+  let diamond;
+  try {
+    diamond = await readDiamondBalance(client);
+  } catch (error) {
+    return { skipped: true, reason: '未能确认钻石余额：' + error.message };
+  }
+  if (diamond < price) return { skipped: true, reason: `钻石不足：买 1 张需 ${price} 钻，当前 ${diamond}` };
+  if (!enabled()) return { skipped: true, reason: '积分赛挑战已关闭' };
+  const before = await readLeagueTickets(client).catch(() => null);
+  let ticket;
+  try {
+    ticket = ledger?.reserve({ [LEAGUE_TICKET_BUDGET]: 1 }, { [LEAGUE_TICKET_BUDGET]: limit });
+  } catch (error) {
+    return { skipped: true, reason: '今日自动购买额度已用完' };
+  }
+  try {
+    await client.request('LeagueBuyPointRequest', { count: 1 }, 'LeagueBuyPointResponse');
+  } catch (error) {
+    ledger?.cancel(ticket);
+    return { skipped: true, reason: '购买积分赛挑战券失败：' + error.message };
+  }
+  ledger?.confirm(ticket);
+  const after = await readLeagueTickets(client).catch(() => null);
+  if (before != null && after != null && after <= before) {
+    buyCooldown.set(client, { at: Date.now() });
+    return { pending: true, reason: '已购买积分赛挑战券，等待到账' };
+  }
+  return { ok: true, note: `已花 ${price} 钻买 1 张积分赛挑战券（现有 ${after ?? '?'} 张）` };
 }
 
 async function selectLeagueRival(client, player, state, list, options) {
@@ -134,7 +198,7 @@ export async function runLeagueChallenge(client, protocol, config, player, { get
   if (!ledger) return wait('积分赛挑战记录不可用');
   await recoverLeagueOrder(client, player, ledger);
   const readState = () => readLeagueChallenge(client, config, player, getSettings, { ledger });
-  const state = await readState();
+  let state = await readState();
   const prefix = quotaPrefix(player);
   if (integer(state.reset) && state.reset > serverNow(client) && integer(state.task?.progress)) {
     for (const [key, record] of Object.entries(ledger.keyRecords())) {
@@ -147,6 +211,15 @@ export async function runLeagueChallenge(client, protocol, config, player, { get
       } else if (reset === state.reset && !record.confirmed && progress < state.battles) {
         ledger.resolveKey(key, true);
       }
+    }
+  }
+  // 券不足且开了自动购买：先买 1 张再重读状态（额度、钻石、价格都在 buyLeagueTicket 里校验）
+  if (state.reason && /挑战券不足/.test(state.reason) && getSettings().league?.buyTicket) {
+    const bought = await buyLeagueTicket(client, config, getSettings().league, ledger, enabled);
+    if (bought.ok) {
+      state = await readState();
+    } else if (bought.reason) {
+      state = { ...state, reason: bought.reason };
     }
   }
   if (state.reason) return { ...wait(state.reason), nextCheck: state.nextCheck };

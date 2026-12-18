@@ -16,6 +16,7 @@ import { validateLineupSettings, validateFleetLineupBindings } from './saved-lin
 import { fleetSpeedDefaults, fleetSpeedEnabled, FLEET_SPEED_NUMBERS, validateFleetSpeeds } from './fleet-speed-settings.mjs';
 import { cityWarFleetStrategy, cityWarUsesGlobalStrategy, validateCityWarFleetStrategies } from './city-war-settings.mjs';
 import { WEEKLY_ACTIVITY_DEFAULTS, WEEKLY_ACTIVITY_CONSTRAINTS, validateWeeklyActivitySettings, migrateWeeklyActivitySettings } from './weekly-activity-settings.mjs';
+import { supplyTraits } from './tools-calc.mjs';
 import { resourceFieldIds, defaultResourceFieldAmounts } from './resource-field-allocation.mjs';
 import { migrateMerchantPreset } from './merchant-preset-settings.mjs';
 
@@ -24,7 +25,7 @@ export const settingsFile = () => path.join(dataDirectory(), 'automation-setting
 export const SETTINGS_FORMAT = 'crazywaterworld-automation';
 // 文件 version / 账号 settingsVersion 是格式编号，只随结构迁移调整；
 // revision 是每次保存递增的修订号，仅用于并发冲突检查，不能用作格式版本。
-export const SETTINGS_SCHEMA_VERSION = 71;
+export const SETTINGS_SCHEMA_VERSION = 74;
 const LEGACY_SETTINGS_FORMAT = 'crazywaterword-automation';
 const treasureQualityLabels = { ORANGE: '万吨货轮', PURPLE: '中型货轮', BLUE: '小型货轮' };
 const treasureChaseDefaults = {
@@ -61,6 +62,9 @@ export const DEFAULT_SETTINGS = {
   activityAutomation: activityAutomationDefaults,
   weeklyActivity: WEEKLY_ACTIVITY_DEFAULTS,
   weekOrder: { enabled: false, allowDiamonds: false },
+  // 走江踏浪自动求解：默认全部关闭；autoStart 才会消耗体力开新局。
+  snowball: { enabled: false, autoStart: false, multiplier: 1, useIce: true, useFire: true, keepStamina: 0, width: '2200', maxSteps: 60, claimTiers: false,
+    buyStamina: false, buyDailyLimit: 0, stopBeforeFailure: false, useItemStrategy: 'always' },
   merchant: { enabled: false, fullCargoRoutes: false, autoShareIntel: false, quoteMaxAgeSeconds: 300, estimateDiscountPercent: 0, refreshWaitSeconds: 120, liquidationMinutes: 120,
     maxLossPercent: 0, minExpectedProfit: 1, knownPortChains: true, minPurchaseReturnPercent: 0, autoSpeedUp: false, keepPointers: 0,
     speedUpMode: 'deadline', guardLastPointer: false, speedUpMaxPerLeg: 4, monitorSeconds: 60,
@@ -88,8 +92,9 @@ export const DEFAULT_SETTINGS = {
     universal: false, keepExp: 0, targetLevel: 0, targetStar: 0 },
   appointments: { enabled: false, priorities: [...DEFAULT_APPOINTMENT_PRIORITIES] },
   dailies: { enabled: false, claimTasks: false, claimDailyChest: false, claimWeeklyChest: false, claimGift: false },
-  arena: { challengeHigher: false, challengeLimit: 3, target: 'weakest', maxPowerRatio: 0, fallbackWeakest: false, sweepLower: false, sweepLimit: 3, claimTask: false },
-  league: { dailyBattleLimit: 1, maxPowerRatio: 0, claimTask: false },
+  arena: { challengeHigher: false, challengeLimit: 3, target: 'weakest', maxPowerRatio: 0, fallbackWeakest: false, sweepLower: false, sweepLimit: 3, claimTask: false, buyTicket: false, buyTicketLimit: 3 },
+  league: { dailyBattleLimit: 1, maxPowerRatio: 0, claimTask: false, buyTicket: false, buyTicketLimit: 3 },
+  // 竞技场（Arena）挑战券服务端没有购买接口，只有积分赛有 LeagueBuyPoint，故只给 league 提供买券开关。
   tasks: { main: false, branch: false, achievements: false },
   progression: { enabled: false, mainline: false, trials: false, raidIds: ['1','2','3'], maxFailures: 3 },
   lineups: { presets: [], mainlinePresetId: '', trialPresets: [] },
@@ -98,7 +103,7 @@ export const DEFAULT_SETTINGS = {
   resourceFields: { enabled: false, refillAfterLoss: false, allocationMode: 'ratio', ratios: { ...defaultResourceFieldAmounts }, quotas: { ...defaultResourceFieldAmounts },
     fleetIds: [], minDurabilityPercent: 80, reserveFleetCount: 1, minLevel: 1, checkEverySeconds: 60 },
   fleetSpeed: { fleets: [1,2,3].map(id => fleetSpeedDefaults(id + '远征船')) },
-  worldBoss: { enabled: false, fleetIds: [], fleetPresets: [], minDurabilityPercent: 80 },
+  worldBoss: { enabled: false, repeat: false, repeatLimit: 0, checkEverySeconds: 60, fleetIds: [], fleetPresets: [], minDurabilityPercent: 80 },
   radar: { runEnabled:false, enabled:false, repairIdle:false, fleetIds:[], types:['pirate','collect','refugee','spy','fixed'], allowMaterials:false, minDurabilityPercent:80, checkEverySeconds:30 },
   pirate: { enabled: false },
   pirateSweep: { types: ['1'], times1: -1, times2: 1, times3: 1 },
@@ -135,6 +140,8 @@ const constraints = {
   'login.quietIntervalSeconds': int(86400, 1), 'login.maxRetries': int(10000, 1),
   'login.quietStart': { kind: 'time' }, 'login.quietEnd': { kind: 'time' },
   'eventActions.compassThreshold':int(999999,1), 'eventActions.compassDrawCount':int(50,1),
+  'snowball.multiplier': int(10, 1), 'snowball.keepStamina': int(), 'snowball.maxSteps': int(500, 1),
+  'snowball.width': { kind: 'choice', values: ['350', '2200', '9500'] },
   'merchant.quoteMaxAgeSeconds': int(86400, 1), 'merchant.estimateDiscountPercent': int(100),
   'merchant.minPurchaseReturnPercent': int(100),
   'merchant.refreshWaitSeconds': int(3600), 'merchant.liquidationMinutes': int(1440), 'merchant.maxLossPercent': int(100),
@@ -154,6 +161,7 @@ const constraints = {
   'resourceFields.fleetIds': strings(10), 'resourceFields.minDurabilityPercent': int(100, 1),
   'resourceFields.reserveFleetCount': int(3), 'resourceFields.minLevel': int(100, 1), 'resourceFields.checkEverySeconds': int(3600, 30),
   'worldBoss.fleetIds': strings(10), 'worldBoss.minDurabilityPercent': int(100),
+  'worldBoss.repeatLimit': int(1000), 'worldBoss.checkEverySeconds': int(3600, 30),
   'worldBoss.fleetPresets': { kind: 'fleetLineups' },
   'events.otherOption': int(2,1), 'radar.fleetIds': strings(10), 'radar.types': {...strings(5),values:['pirate','collect','refugee','spy','fixed']},
   'radar.minDurabilityPercent':int(100), 'radar.checkEverySeconds':int(300,10),
@@ -182,8 +190,8 @@ const constraints = {
   'trials.raidIds': { ...strings(3), values: ['1','2','3'] }, 'trials.paidPerRaidLimit': int(100),
   'trials.dailyDiamondBudget': int(100000), 'trials.maxSingleCost': int(10000),
   'arena.target': { kind: 'choice', values: ['weakest', 'rank'] }, 'arena.challengeLimit': int(100000), 'arena.sweepLimit': int(100000),
-  'league.dailyBattleLimit': int(100000),
-  'arena.maxPowerRatio': int(1000), 'league.maxPowerRatio': int(1000),
+  'league.dailyBattleLimit': int(100000), 'league.buyTicketLimit': int(20),
+  'arena.maxPowerRatio': int(1000), 'arena.buyTicketLimit': int(20), 'league.maxPowerRatio': int(1000),
   'progression.raidIds': { ...strings(3), values: ['1','2','3'] }, 'progression.maxFailures': int(100, 1),
   'pirateHunt.maxFailures': int(100, 1),
   'pirateSweep.types': { ...strings(3), values: ['1', '2', '3'] },
@@ -239,6 +247,7 @@ export function defaultSettings() { return copy(DEFAULT_SETTINGS); }
 
 // 兼容上游已有的快捷开关。未保存细化配置时，执行仍沿用上游行为。
 const nativeFields = {
+  expedition: ['expedition.enabled'], supplyAuto: ['supplyAuto.enabled'],
   vipDaily: ['activityAutomation.vip'],
   heroGrowth: ['loop.heroes'],
   stageAuto: ['progression.mainline'],
@@ -324,6 +333,8 @@ export function nativeTaskValues(settings, current) {
   result.startProduce = settings.factory.produce || settings.factory.cooperateNative;
   result.denyOrder = settings.resident.reroll || hasResidentMaterialRules(settings.resident);
   result.speedUp = settings.building.speedUp || settings.factory.speedUp || settings.farm.speedUp || settings.factory.speedUpSources.length > 0;
+  // 走江踏浪自动求解的开关保存在 snowball.enabled；loop.tasks.snowballPlay 跟随它。
+  result.snowballPlay = settings.snowball?.enabled === true;
   return result;
 }
 
@@ -390,6 +401,8 @@ function validateCurrentSettings(input, { partial = false, catalog = null } = {}
   input = migrateVersion61Settings(input);
   input = migrateVersion62Settings(input);
   input = migrateVersion70Settings(input);
+  input = migrateVersion71Settings(input);
+  input = migrateVersion72Settings(input);
   input = migrateMerchantPreset(input, DEFAULT_SETTINGS.merchant);
   if (plain(input?.merchant) && !Object.hasOwn(input.merchant, 'periodPointerLimit')) {
     input = { ...input, merchant: { ...input.merchant, periodPointerLimit: DEFAULT_SETTINGS.merchant.periodPointerLimit } };
@@ -407,6 +420,43 @@ function validateCurrentSettings(input, { partial = false, catalog = null } = {}
   // the missing field; explicit values still pass through strict validation.
   if (plain(input) && plain(input.alliance) && !Object.hasOwn(input.alliance, 'askDailyLimit')) {
     input = { ...input, alliance: { ...input.alliance, askDailyLimit: DEFAULT_SETTINGS.alliance.askDailyLimit } };
+  }
+  // 新增的自动任务开关同样是附加项：旧配置里没有这些键时补默认值，
+  // 否则「缺少此设置项」会把整份配置误判为损坏并重置（新增任务时必须保留这段）。
+  if (plain(input?.schedule)) {
+    const missing = Object.keys(DEFAULT_SETTINGS.schedule).filter((key) => !Object.hasOwn(input.schedule, key));
+    if (missing.length) input = { ...input, schedule: { ...DEFAULT_SETTINGS.schedule, ...input.schedule } };
+  }
+  // 反复派遣是后加的字段：旧配置缺键时补默认值，避免整份配置被判成损坏后重置。
+  if (plain(input?.worldBoss)) {
+    const missing = Object.keys(DEFAULT_SETTINGS.worldBoss).filter((key) => !Object.hasOwn(input.worldBoss, key));
+    if (missing.length) input = { ...input, worldBoss: { ...DEFAULT_SETTINGS.worldBoss, ...input.worldBoss } };
+  }
+  // 走江踏浪自动求解是后加的分组：旧配置缺整组或字段时补默认值，避免被误判为损坏后重置。
+  if (plain(input) && input.snowball === undefined) input = { ...input, snowball: copy(DEFAULT_SETTINGS.snowball) };
+  else if (plain(input) && plain(input.snowball)) {
+    const missing = Object.keys(DEFAULT_SETTINGS.snowball).filter((key) => !Object.hasOwn(input.snowball, key));
+    if (missing.length) input = { ...input, snowball: { ...DEFAULT_SETTINGS.snowball, ...input.snowball } };
+  }
+  // 参考站补齐新增的分组（远征副本、英雄补给）：旧存档缺键时补默认值，
+  // 避免严格校验把整份配置误判为损坏；不改变任何已保存选择。
+  if (plain(input)) {
+    const missing = ['expedition', 'supplyAuto'].filter(group => !Object.hasOwn(input, group));
+    if (missing.length) {
+      input = { ...input };
+      for (const group of missing) input[group] = copy(DEFAULT_SETTINGS[group]);
+    }
+    for (const group of ['expedition', 'supplyAuto']) {
+      if (plain(input[group])) input[group] = { ...copy(DEFAULT_SETTINGS[group]), ...input[group] };
+    }
+    // 初版内部字段名曾写作 stopOnHeroDeath；统一到界面使用的 challengeStopOnHeroDeath。
+    if (plain(input.expedition) && Object.hasOwn(input.expedition, 'stopOnHeroDeath')) {
+      input = { ...input, expedition: { ...input.expedition } };
+      if (!Object.hasOwn(input.expedition, 'challengeStopOnHeroDeath')) {
+        input.expedition.challengeStopOnHeroDeath = input.expedition.stopOnHeroDeath;
+      }
+      delete input.expedition.stopOnHeroDeath;
+    }
   }
   const errors = Object.create(null);
   const output = defaultSettings();
@@ -617,7 +667,12 @@ export function settingsCatalog(config) {
   const museumLoot = new Set(rows('MuseumExpeditionRewardCfg').flatMap(row => (row.randomRewards ?? [])
     .filter(([, count], index) => count > 0 && row.randomRewardWeights?.[index] > 0).map(([id]) => id)));
   const materialLabels = new Map(materials.map(item => [item.value, item.label]));
+  // 英雄补给自动化：垃圾袋品质、可穿戴词条、英雄名单。
+  const supplyBags = ['普通', '优秀', '稀有', '史诗', '传说'].map(k => option(k, k + '垃圾袋'));
+  const supplyAttributeNames = rows('AdditionAttrOverviewCfg').map((r, i) => String(r.name || r.id || '')).filter(Boolean);
+  const supplyAttributes = unique(supplyAttributeNames.filter(name => supplyTraits().includes(name)).map(name => option(name, name)));
   return {
+    supplyBags, supplyAttributes,
     buildings, factories: buildings.filter(r => factoryTypes.has(r.value)),
     refillFactories: rows('BuildingUnlockCfg').filter(r => factoryTypes.has(r.buildingType)).map(r => ({
       ...option(r.buildingId, buildings.find(b => b.value === r.buildingType)?.label ?? r.buildingType), factoryType: r.buildingType,
@@ -805,6 +860,16 @@ settingsMigrations.set(68, settings => migrateMerchantPreset(settings, DEFAULT_S
 // 新增可选的达标优先模式，已保存的策略及预算继续按原值执行。
 settingsMigrations.set(69, settings => settings);
 settingsMigrations.set(70, migrateVersion70Settings);
+// 新增积分赛挑战券自动购买；旧配置补默认值（关闭、上限 3 张）。
+settingsMigrations.set(71, migrateVersion71Settings);
+// 新增竞技场挑战券自动购买（开关 + 每日上限），旧配置补默认值。
+settingsMigrations.set(72, migrateVersion72Settings);
+// 新增在线福利自动领取开关；旧配置补默认值（关闭），不改变其他已保存选择。
+settingsMigrations.set(73, settings => {
+  const auto = settings?.activityAutomation;
+  if (!plain(auto) || Object.hasOwn(auto, 'onlineWelfare')) return settings;
+  return { ...settings, activityAutomation: { ...auto, onlineWelfare: DEFAULT_SETTINGS.activityAutomation.onlineWelfare } };
+});
 const supportedSettingsVersion = version => Number.isSafeInteger(version) && version >= 1;
 const entrySettingsVersion = entry => Object.hasOwn(entry, 'settingsVersion') ? entry.settingsVersion : 1;
 function newestSettingsVersion(store) {
@@ -1251,6 +1316,22 @@ function migrateVersion60Settings(settings) {
 function migrateVersion61Settings(settings) {
   if (!plain(settings?.schedule) || Object.hasOwn(settings.schedule, 'afkUpgrade')) return settings;
   return { ...settings, schedule: { ...settings.schedule, afkUpgrade: false } };
+}
+
+function migrateVersion72Settings(settings) {
+  if (!plain(settings?.arena)) return settings;
+  const arena = { ...settings.arena };
+  if (!Object.hasOwn(arena, 'buyTicket')) arena.buyTicket = DEFAULT_SETTINGS.arena.buyTicket;
+  if (!Object.hasOwn(arena, 'buyTicketLimit')) arena.buyTicketLimit = DEFAULT_SETTINGS.arena.buyTicketLimit;
+  return { ...settings, arena };
+}
+
+function migrateVersion71Settings(settings) {
+  if (!plain(settings?.league)) return settings;
+  const league = { ...settings.league };
+  if (!Object.hasOwn(league, 'buyTicket')) league.buyTicket = DEFAULT_SETTINGS.league.buyTicket;
+  if (!Object.hasOwn(league, 'buyTicketLimit')) league.buyTicketLimit = DEFAULT_SETTINGS.league.buyTicketLimit;
+  return { ...settings, league };
 }
 
 function migrateVersion70Settings(settings) {

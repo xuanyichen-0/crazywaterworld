@@ -86,8 +86,8 @@ const edictConfig = { tables: { LinkageLSREdictBattlePassCfg: { data: [
   { rwdId: 2, reqScore: 20, freeReward: [['RUBY', 1]], payReward: [] },
   { rwdId: 3, reqScore: 999, freeReward: [['RUBY', 1]], payReward: [] }
 ] } } };
-const edictFestival = () => [{ activityId: '9007199254740993', type: '捞尸人联动活动', startTime: now() - 100, endTime: now() + 100,
-  subActivity: [{ subActivityType: 29, openTime: now() - 100, closeTime: now() + 100 }] }];
+const edictFestival = () => [{ activityId: '9007199254740993', type: '捞尸人联动活动', startTime: now() - 3600, endTime: now() + 3600,
+  subActivity: [{ subActivityType: 29, openTime: now() - 3600, closeTime: now() + 3600 }] }];
 
 await test('法旨战令用类型 11 只领已达标档位，重复检查不重领，活动未开放不发请求', async () => {
   const got = [];
@@ -516,7 +516,7 @@ await test('四项经过真实整轮入口；赛季宝箱默认关闭时不读�
   const f = fixture((name, body) => {
     if (name.startsWith('Comic') || name === 'MainTaskInfoRequest') return comic.handler(name, body);
     if (name === 'TournamentClaimDailyGiftRequest') return reward;
-    if (name === 'BattlePassRequest') return { score: 25, activePay: false, endTime: now() + 100, got };
+    if (name === 'BattlePassRequest') return { score: 25, activePay: false, endTime: now() + 3600, got };
     if (name === 'BattlePassGotRewardRequest') {
       got.push({ id: 1, freeGot: true, payGot: false }, { id: 2, freeGot: true, payGot: false });
       return reward;

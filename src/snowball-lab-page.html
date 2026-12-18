@@ -1,0 +1,1266 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>走江踏浪 · 布局分析器</title>
+<style>
+
+:root {
+  --bg: #f7faff;
+  --ink: #10254a;
+  --sub: #5a7aa6;
+  --line: #d8e5f7;
+  --blue: #1264e8;
+  --blue-soft: #e7f1ff;
+  --blue-ink: #1559a9;
+  --gold: #f5a524;
+  --cash: #b7791f;
+  --danger: #d64545;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  background: #e9eff8;
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  -webkit-tap-highlight-color: transparent;
+}
+button { font-family: inherit; cursor: pointer; }
+img { display: block; }
+
+/* 整个页面固定成手机宽度：电脑打开也居中显示手机版 */
+.app {
+  position: relative;
+  max-width: 430px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 8px 14px 150px;
+  background: var(--bg);
+}
+@media (min-width: 600px) {
+  body { padding: 0 12px; }
+  .app {
+    box-shadow: 0 0 0 1px rgba(216, 229, 247, .9), 0 10px 40px rgba(16, 37, 74, .08);
+  }
+}
+
+.page-head { display: flex; align-items: baseline; gap: 6px; margin: 0 2px 6px; }
+.brand-title { font-size: 18px; font-weight: 800; color: #10254a; }
+.brand-sub { font-size: 12px; color: var(--sub); }
+
+/* 按钮基础（对齐小程序） */
+button {
+  align-items: center;
+  -webkit-appearance: none;
+  appearance: none;
+  background: #e7f1ff;
+  border: 0;
+  border-radius: 12px;
+  box-sizing: border-box;
+  color: #1559a9;
+  display: flex;
+  font-size: 14px;
+  font-weight: 600;
+  justify-content: center;
+  line-height: 1.35;
+  margin: 0;
+  min-height: 44px;
+  min-width: 0;
+  padding: 5px 10px;
+  white-space: normal;
+}
+button:active { opacity: .8; }
+button:disabled { opacity: .5; cursor: not-allowed; }
+
+.controls,.line { align-items: center; display: flex; gap: 6px; }
+.line { justify-content: space-between; }
+.small { flex: none; }
+.main,.pick { flex: 1; min-height: 46px; }
+.active,.main { background: #1264e8; color: #fff; }
+.pick { font-size: 14px; padding: 4px; }
+.gold { background: #fff0b9; color: #824300; }
+.clear,.sheet > .main { margin-top: 12px; width: 100%; }
+.controls { margin: 10px 0; }
+.controls > span { color: #31547d; flex: none; font-size: 13px; white-space: nowrap; }
+
+/* ---------- 盘面（对齐小程序） ---------- */
+.game { --cell-h: max(36px, calc((100vh - 320px - env(safe-area-inset-bottom)) / 9)); }
+.board {
+  background: linear-gradient(#203b54, #14283d);
+  border-radius: 16px;
+  box-shadow: 0 4px 12px rgba(12, 44, 79, .15);
+  color: #fff;
+  margin: 0 auto;
+  padding: 6px;
+  position: relative;
+}
+.cols,.five,.four { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.cols { color: #d8e9f7; font-size: 11px; gap: 0; line-height: 1.4; margin-bottom: 3px; text-align: center; }
+.battlefield,.formation,.rest {
+  border-radius: 6px;
+  gap: 0;
+  grid-auto-rows: var(--cell-h);
+  position: relative;
+}
+.battlefield { background: #385862; }
+.formation { background: #bb986b; }
+.rest {
+  align-items: center;
+  background: transparent;
+  color: #f2f7ff;
+  font-size: 12px;
+  font-weight: 600;
+  grid-template-columns: 14% 20% 20% 20% 26%;
+  text-align: center;
+}
+.crown-space { margin-top: calc(var(--cell-h) * .9); }
+.terrain {
+  border-radius: 6px;
+  height: 100%;
+  left: 0;
+  object-fit: fill;
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  width: 100%;
+  z-index: 0;
+}
+.boundary {
+  align-items: center;
+  color: #ffb5a6;
+  display: flex;
+  font-size: 11px;
+  font-weight: 600;
+  gap: 6px;
+  justify-content: center;
+  line-height: 16px;
+}
+.boundary::before,.boundary::after { background: #ed8f85; content: ""; flex: 1; height: 1px; }
+
+.tile {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .24);
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  height: 100%;
+  line-height: 1;
+  margin: 0;
+  min-height: 0;
+  min-width: 0;
+  overflow: visible;
+  padding: 0;
+  position: relative;
+  width: 100%;
+  z-index: 1;
+}
+.tile:active { opacity: .85; transform: none; }
+.tile.boss { background: linear-gradient(transparent 40%, rgba(0, 255, 188, .15)); box-shadow: inset 0 -3px #74edd2; grid-column: span 2; }
+.tile.danger { background-color: rgba(246, 62, 44, .18); box-shadow: inset 0 0 0 2px #ff715d; }
+.tile.spell { background-color: rgba(255, 194, 14, .2); box-shadow: inset 0 0 0 2px #ffda50; }
+.tile.spawn { outline: 2px dashed #78dafa; outline-offset: -3px; }
+.tile.origin { background: rgba(12, 230, 137, .2); box-shadow: inset 0 0 0 4px #10d994; }
+.tile.dest { background: rgba(0, 86, 255, .22); box-shadow: inset 0 0 0 4px #1871ee; }
+.tile.ally { background-color: transparent; }
+.rest .tile { background-color: #bd986a; border-radius: 7px; height: 90%; justify-self: center; width: 92%; }
+.rest .small { background: #304c67; border-radius: 8px; color: #fff; font-size: 12px; grid-column: 5; justify-self: end; min-height: 28px; padding: 4px 0; width: 80%; }
+
+.piece { bottom: 8%; height: 94%; left: 0; object-fit: contain; pointer-events: none; position: absolute; width: 100%; z-index: 1; }
+.bottle .piece,.scroll .piece { bottom: 3%; }
+.boss .piece { bottom: 0; height: 190%; z-index: 1; }
+.boss.compact .piece { height: 100%; }
+.plus { color: #cce0e5; font-size: 16px; opacity: .58; pointer-events: none; }
+.head-left .plus,.head-right .plus { position: absolute; top: 10%; }
+.head-left .plus { left: 10%; }
+.head-right .plus { right: 10%; }
+.ally .plus { color: #574025; }
+.fallback { color: #fff; font-size: 12px; line-height: 1.15; padding: 2px 0 12px; pointer-events: none; text-shadow: 0 1px 3px #102135; }
+.ally .fallback { color: #172e43; text-shadow: none; }
+
+.meter {
+  align-items: center;
+  background: rgba(4, 69, 81, .7);
+  border-radius: 9px;
+  bottom: 1%;
+  display: flex;
+  height: 28%;
+  justify-content: center;
+  left: 3%;
+  min-height: 16px;
+  pointer-events: none;
+  position: absolute;
+  width: 94%;
+  z-index: 2;
+}
+.boss .meter { left: 24%; width: 52%; }
+.meter.attack { background: rgba(116, 66, 3, .6); }
+.meter img.plate { height: 100%; left: 0; object-fit: fill; position: absolute; top: 0; width: 100%; z-index: 0; }
+.meter .ember { background: linear-gradient(180deg, #ffb347, #e07a1f); border-radius: 8px; bottom: 0; left: 0; position: absolute; right: 0; top: 0; z-index: 0; }
+.meter.attack img.plate { z-index: 1; }
+.meter span {
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  position: relative;
+  text-shadow: 1px 1px #1a1823, -1px 1px #1a1823, 1px -1px #1a1823, -1px -1px #1a1823;
+  z-index: 2;
+}
+.meter.long span { font-size: 10px; }
+
+.estimate,.pin {
+  background: #105840;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 11px;
+  padding: 3px 4px;
+  pointer-events: none;
+  position: absolute;
+  right: 1px;
+  top: 1px;
+  white-space: nowrap;
+  z-index: 3;
+}
+.pin { background: #00784c; box-shadow: 0 0 0 1px #fff; font-size: 13px; font-weight: 800; left: 1px; right: auto; z-index: 6; }
+.dest .pin { background: #1259bf; }
+.half { border-radius: 5px; bottom: 0; position: absolute; top: 0; width: 50%; z-index: 4; }
+.half.left { left: 0; }
+.half.right { right: 0; }
+.half.burn { background-color: rgba(255, 194, 14, .2); box-shadow: inset 0 0 0 2px #ffda50; }
+
+.arrow {
+  background: #ff4249;
+  border-radius: 6px;
+  display: none;
+  height: 6px;
+  opacity: .9;
+  pointer-events: none;
+  position: absolute;
+  transform-origin: 0 50%;
+  z-index: 4;
+}
+.arrow::after {
+  border-bottom: 7px solid transparent;
+  border-left: 12px solid #ff4249;
+  border-top: 7px solid transparent;
+  content: "";
+  position: absolute;
+  right: -10px;
+  top: -4px;
+}
+.allies { position: relative; }
+
+.legend { display: grid; gap: 4px; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 4px; }
+.legend-key { align-items: center; border-radius: 6px; display: flex; font-size: 12px; font-weight: 700; gap: 4px; justify-content: center; min-height: 24px; }
+.key-box { border: 2px solid currentColor; border-radius: 4px; flex: none; height: 11px; width: 11px; }
+.start-key { background: #104842; color: #64f4bb; }
+.end-key { background: #153f70; color: #8bc7ff; }
+.risk-key { background: #582f3b; color: #ff9f96; }
+.spell-key { background: #493d26; color: #ffdb59; }
+
+/* 盘面底部的资源/设置条 */
+.resources {
+  align-items: center;
+  background: rgba(255, 255, 255, .08);
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 12px;
+  color: #e8f3ff;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 6px;
+  justify-content: center;
+  margin: 6px 0 0;
+  min-height: 38px;
+  padding: 4px 8px;
+  width: 100%;
+}
+.multi,.stock { align-items: center; display: inline-flex; gap: 3px; justify-content: center; }
+.stock-art { flex: none; height: 24px; object-fit: contain; width: 22px; }
+.multi { background: rgba(255, 223, 145, .18); border-radius: 7px; color: #ffdf91; font-weight: 700; padding: 4px 7px; }
+.change { color: #8ec5ff; font-weight: 700; }
+
+/* 建议区 */
+.advice { background: #e8f2ff; border-radius: 14px; color: #204a7c; font-size: 13px; line-height: 1.6; margin: 6px 0; padding: 8px 10px; }
+.advice.has-hint { background: #e1f5ee; color: #125a45; }
+.advice .order { font-size: 16px; font-weight: 700; }
+.advice .sub { color: #426478; }
+.advice .message { color: #ae312a; font-weight: 600; margin-top: 5px; }
+.advice .change-plan { background: #fff; font-size: 13px; margin-top: 6px; width: 100%; }
+
+.log { color: #6f8db1; font-size: 12px; padding: 2px 2px 6px; white-space: pre-wrap; word-break: break-word; }
+
+/* 底部固定区（回合/撤销/新局 + 操作按钮） */
+.bottom-dock {
+  background: rgba(247, 250, 255, .97);
+  bottom: 0;
+  box-shadow: 0 -4px 14px rgba(16, 37, 74, .08);
+  left: 50%;
+  max-width: 430px;
+  padding: 6px 14px calc(8px + env(safe-area-inset-bottom));
+  position: fixed;
+  transform: translateX(-50%);
+  width: 100%;
+  z-index: 100;
+}
+.dock-head { align-items: center; display: flex; gap: 6px; margin-bottom: 6px; }
+.dock-head .round { flex: 1; font-size: 15px; font-weight: 700; }
+.dock-btn { flex: none; font-size: 12px; min-height: 30px; min-width: 0; padding: 3px 12px; }
+.bottom-dock .controls { margin: 0; }
+.bottom-dock .controls .main,.bottom-dock .controls .small { min-height: 42px; }
+@media (min-width: 600px) {
+  .bottom-dock { border-radius: 16px 16px 0 0; }
+}
+
+/* 弹窗打开动画：淡入 + 轻微上滑，避免生硬闪现 */
+@keyframes maskIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sheetIn { from { transform: translateY(16px); opacity: .55; } to { transform: translateY(0); opacity: 1; } }
+.mask.enter { animation: maskIn .18s ease-out both; }
+.mask.enter .sheet { animation: sheetIn .22s cubic-bezier(.22,.8,.36,1) both; }
+@media (hover: none), (pointer: coarse) {
+  body.modal-open { overflow: hidden; }
+}
+
+/* 弹窗（手机底部抽屉） */
+.mask {
+  align-items: flex-end;
+  background: rgba(8, 29, 55, .45);
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  left: 0;
+  position: fixed;
+  right: 0;
+  top: 0;
+  z-index: 200;
+}
+.sheet {
+  background: #fff;
+  border-radius: 22px 22px 0 0;
+  box-sizing: border-box;
+  color: var(--ink);
+  max-height: 86vh;
+  max-width: 430px;
+  overflow-y: auto;
+  padding: 16px 16px calc(20px + env(safe-area-inset-bottom));
+  width: 100%;
+}
+.line .round { flex: 1; font-size: 16px; font-weight: 700; }
+.sheet .tips { color: #516884; font-size: 12px; line-height: 1.7; margin: 10px 0; text-align: center; }
+.sheet .message { color: #ae312a; font-size: 13px; font-weight: 600; margin-top: 5px; }
+.four { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 10px 0; }
+.pick {
+  align-items: center;
+  background: #eef4fa;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  color: #244568;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  font-weight: 700;
+  gap: 3px;
+  justify-content: center;
+  padding: 6px 4px;
+}
+.pick img { height: 56px; object-fit: contain; width: 100%; }
+.pick.chosen { background: #e0efff; border-color: #1264e8; color: #1054bc; }
+.pick.active { background: #1264e8; border-color: #1264e8; color: #fff; }
+.pick.partner-choice { flex-direction: row; gap: 4px; min-height: 56px; }
+.pick.partner-choice img { height: 44px; width: 38%; }
+.pair-picker { align-items: center; color: #31547d; display: flex; flex-wrap: wrap; font-size: 13px; gap: 6px; margin-bottom: 8px; }
+.pair-picker .pick { flex: 0 0 auto; flex-direction: row; min-width: 78px; padding: 8px 12px; }
+.entry { align-items: center; display: flex; gap: 8px; margin: 8px 0; }
+.entry > span { color: #31547d; flex: none; font-size: 13px; min-width: 96px; }
+.entry .stock { color: #31547d; flex: none; font-size: 13px; justify-content: flex-start; min-width: 110px; }
+.entry input {
+  background: #f0f5fb;
+  border: 0;
+  border-radius: 10px;
+  color: var(--ink);
+  flex: 1;
+  font-size: 16px;
+  height: 44px;
+  min-width: 0;
+  padding: 0 10px;
+  text-align: center;
+}
+@media (min-width: 640px) {
+  .mask { align-items: center; padding: 16px; }
+  .sheet { border-radius: 22px; max-height: 80vh; padding-bottom: 20px; }
+}
+
+/* 页面底部的说明面板 */
+/* 小程序码面板 */
+.panel { background: #fff; border: 1px solid var(--line); border-radius: 16px; margin: 10px 0 0; padding: 12px; }
+.panel h3 { font-size: 15px; margin: 0 0 8px; }
+.qr { align-items: center; display: flex; gap: 12px; }
+.qr img { border: 1px solid var(--line); border-radius: 10px; height: 120px; width: 120px; }
+.qr-text { color: #5a7aa6; font-size: 12px; line-height: 1.7; }
+.foot { color: #8ea8c8; font-size: 11.5px; margin-top: 12px; text-align: center; }
+
+.lab-top{display:flex;align-items:center;gap:12px;padding:8px 12px;background:#10254a;color:#fff;font-size:14px;position:sticky;top:0;z-index:5}
+.lab-top a{color:#cfe0ff;text-decoration:none}
+.lab-top .lab-title{font-weight:600;flex:1}
+.lab-link{white-space:nowrap}
+.lab-note{text-align:center;color:var(--sub);font-size:12px;padding:14px 10px 24px}
+body{background:#e9eff8}
+@media (prefers-color-scheme:dark){
+  body{background:#0d1117}
+}
+</style>
+</head>
+<body>
+<div class="lab-top">
+  <a href="/" class="lab-back">‹ 返回控制台</a>
+  <span class="lab-title">走江踏浪 · 布局分析器</span>
+  <a href="/snowball" class="lab-link">在线盘面 ›</a>
+</div>
+<div id="app"></div>
+<script>
+/*__SNOWBALL_LAB_ENGINE__*/
+
+</script>
+<script>
+(function () {
+  const app = document.getElementById('app');
+  const STORAGE_KEY = 'cw-snowball-lab-v1';
+
+  const state = {
+    board: createBoard(),
+    art: BOARD_ART,
+    kinds: Object.entries(KIND_LABELS).map(([id, label]) => ({ id, label })),
+    powers: POWERS,
+    partners: [
+      { id: 'li', side: 1, label: '李追远' },
+      { id: 'qin', side: -1, label: '秦璃' }
+    ],
+    cols: [1, 2, 3, 4, 5],
+    slots: [1, 2, 3],
+    mults: [1, 10],
+    fields: [
+      { key: 'drink', name: '饮料（可不填）' },
+      { key: 'fire', name: '火焰符库存' },
+      { key: 'ice', name: '冰冻符库存' },
+      { key: 'firesLeft', name: '火符剩余次数' },
+      { key: 'icesLeft', name: '冰符剩余次数' }
+    ],
+    // 弹窗暂存
+    target: 0,
+    where: '',
+    kind: 'normal',
+    hp: '',
+    side: 1,
+    cfg: { drink: '', fire: '0', ice: '0', firesLeft: '5', icesLeft: '5', slots: 1, mult: 1 },
+    pairs: [],
+    bossAt: -1,
+    touched: 0,
+    // 记住上一次录入的怪物/伙伴，简化重复操作
+    lastKind: 'normal',
+    lastHp: '',
+    lastSide: 1,
+    log: '',
+    canUndo: false
+  };
+
+  Object.assign(state, EMPTY_UI, renderState(state.board));
+
+  let history = [];
+
+  function patch(p) {
+    Object.assign(state, p);
+    render();
+  }
+
+  function boardToSettings(board) {
+    return {
+      drink: board.drink < 0 ? '' : String(board.drink),
+      fire: String(board.fire),
+      ice: String(board.ice),
+      firesLeft: String(board.firesLeft),
+      icesLeft: String(board.icesLeft),
+      slots: board.slots,
+      mult: board.mult
+    };
+  }
+
+  function possibleBossPairs(board, at) {
+    if (!Number.isInteger(at) || at < 0 || at >= 30) return [];
+    const existing = creepAt(board.field, at);
+    const col = at % 5;
+    const candidates = [at, at - 1].filter((start) => {
+      if (start < 0 || Math.floor(start / 5) !== Math.floor(at / 5) || start % 5 >= 4) return false;
+      return [start, start + 1].every((pos) => {
+        const cell = creepAt(board.field, pos);
+        return !cell || cell === existing;
+      });
+    });
+    if (existing && existing.kind === 'boss' && col !== existing.at % 5) candidates.reverse();
+    return candidates.map((start) => ({ at: start, label: `第${start % 5 + 1}、${start % 5 + 2}列` }));
+  }
+
+  /* ---------------- 存档 ---------------- */
+  function commit(board, log, record = true) {
+    if (record) {
+      history.push({ board: state.board, log: state.log });
+      if (history.length > 25) history.shift();
+    }
+    patch(Object.assign({}, EMPTY_UI, {
+      board,
+      log,
+      canUndo: !!history.length
+    }, renderState(board)));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        current: { board, log },
+        past: history
+      }));
+    } catch (e) {
+      state.error = '本机存储不足，本次变更未保存';
+    }
+  }
+
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const saved = JSON.parse(raw);
+      if (saved && saved.current && validateBoard(saved.current.board)) {
+        history = (Array.isArray(saved.past) ? saved.past : [])
+          .filter((item) => item && validateBoard(item.board) && typeof item.log === 'string')
+          .slice(-25);
+        patch(Object.assign({}, renderState(saved.current.board), {
+          board: saved.current.board,
+          canUndo: !!history.length,
+          log: typeof saved.current.log === 'string' ? saved.current.log : ''
+        }));
+      }
+    }
+  } catch (e) { /* 忽略坏存档 */ }
+
+  function undo() {
+    const last = history.pop();
+    if (last) commit(last.board, last.log, false);
+  }
+
+  function restart() {
+    if (!confirm('重新开局？\n清空棋盘并重置本局用符次数，可撤销。')) return;
+    const b = state.board;
+    commit(Object.assign(createBoard(), {
+      mult: b.mult, slots: b.slots, drink: b.drink, fire: b.fire, ice: b.ice
+    }), '已开新局，请核对剩余库存');
+  }
+
+  /* ---------------- 弹窗 ---------------- */
+  function openSheet(name) {
+    if (name === 'settings') {
+      patch({ sheet: 'settings', cfg: boardToSettings(state.board), error: '' });
+      return;
+    }
+    patch({ sheet: name, error: '' });
+  }
+
+  function closeSheet() {
+    patch({ sheet: '', error: '' });
+  }
+
+  /* ---------------- 点棋盘 ---------------- */
+  function cell(at) {
+    const board = state.board;
+
+    if (state.manual) {
+      const col = at % 5;
+      const hasCreep = board.field.some((c) => isCreep(c) && creepInColumn(c, col));
+      if (!state.fire.includes(col) && (!hasCreep || state.fire.length >= maxFireCount(board))) {
+        manualError('该列没有邪祟或火焰符不足');
+        return;
+      }
+      const fire = state.fire.includes(col)
+        ? state.fire.filter((c) => c !== col)
+        : state.fire.concat([col]);
+      patch(Object.assign({ error: '', source: -1, fire, hint: null }, renderState(board, null, -1, fire, state.ice)));
+      return;
+    }
+
+    const existing = creepAt(board.field, at);
+    const pairs = possibleBossPairs(board, at);
+    patch(Object.assign({}, renderState(board), {
+      sheet: 'field',
+      target: existing ? existing.at : at,
+      touched: at,
+      pairs,
+      bossAt: pairs[0] ? pairs[0].at : -1,
+      where: `第${Math.floor(at / 5) + 1}行 · 第${at % 5 + 1}列`,
+      kind: existing ? existing.kind : state.lastKind,
+      hp: existing && isCreep(existing) ? String(existing.hp) : state.lastHp,
+      error: ''
+    }));
+  }
+
+  function chooseKind(kind) {
+    state.kind = kind;
+    state.error = '';
+    render();
+  }
+
+  function choosePair(at) {
+    if (!state.pairs.some((p) => p.at === at)) return;
+    state.bossAt = at;
+    state.error = '';
+    render();
+  }
+
+  function saveCell(clear) {
+    if (state.sheet !== 'field') return;
+    const board = state.board;
+    const at = clear ? state.target : state.kind === 'boss' ? state.bossAt : state.touched;
+    if (at < 0) {
+      state.error = '相邻两侧都已有棋子，请先腾出一格';
+      render();
+      return;
+    }
+    try {
+      const base = at !== state.target ? setCreep(board, state.target, null, 0) : board;
+      const next = setCreep(base, at, clear ? null : state.kind, state.kind === 'normal' || state.kind === 'boss' ? Number(state.hp) : 1);
+      if (!clear) {
+        state.lastKind = state.kind;
+        if (state.kind === 'normal' || state.kind === 'boss') state.lastHp = String(state.hp);
+      }
+      commit(next, state.log);
+      state.sheet = '';
+    } catch (e) {
+      state.error = e.message || '请检查血量';
+      render();
+    }
+  }
+
+  /* ---------------- 点伙伴 ---------------- */
+  function partner(i) {
+    const board = state.board;
+
+    if (state.manual) {
+      const source = state.source;
+      if (source === -1 || source === i || i >= 10) {
+        const nextSource = source === i ? -1 : i;
+        if (nextSource >= 0 && !board.team[nextSource]) {
+          manualError('请先选一名伙伴');
+          return;
+        }
+        patch(Object.assign({ source: nextSource, error: '', hint: null },
+          renderState(board, null, nextSource, state.fire, state.ice)));
+        return;
+      }
+      if (!canMove(board, source, i)) {
+        manualError('休息区只能上阵至空位或合成同级同类伙伴，最高 512');
+        return;
+      }
+      const action = { from: source, to: i, ice: state.ice, fire: state.fire };
+      const hint = { action, next: null };
+      try {
+        const res = applyAction(board, action);
+        patch(Object.assign({
+          hint: res.dead ? null : hint,
+          error: res.dead ? '仍有邪祟会越线，请重新选位或用符' : ''
+        }, renderState(board, hint)));
+      } catch (e) {
+        manualError(e.message || '请检查操作');
+      }
+      return;
+    }
+
+    patch({
+      target: i,
+      where: positionLabel(i),
+      sheet: 'team',
+      side: board.team[i] < 0 ? -1 : (board.team[i] > 0 ? 1 : (state.lastSide || 1)),
+      error: ''
+    });
+  }
+
+  function chooseSide(side) {
+    state.side = side;
+    render();
+  }
+
+  function savePartner(power) {
+    if (state.sheet !== 'team') return;
+    const p = Number(power) || 0;
+    if (p) state.lastSide = state.side;
+    const team = state.board.team.slice();
+    team[state.target] = p * state.side || 0;
+    commit(Object.assign({}, state.board, { team }), state.log);
+    state.sheet = '';
+    render();
+  }
+
+  function manualError(msg) {
+    patch(Object.assign({ error: msg, hint: null }, renderState(state.board, null, state.source, state.fire, state.ice)));
+  }
+
+  function manualMode() {
+    const manual = !state.manual;
+    patch(Object.assign({}, EMPTY_UI, { manual }, renderState(state.board)));
+  }
+
+  function toggleIce() {
+    if (!canUseIce(state.board)) {
+      manualError('冰冻符库存或剩余次数不足');
+      return;
+    }
+    const ice = !state.ice;
+    patch(Object.assign({ source: -1, hint: null, ice, error: '' },
+      renderState(state.board, null, -1, state.fire, ice)));
+  }
+
+  function applyFire() {
+    if (!state.manual || !state.fire.length) return;
+    const board = state.board;
+    const fire = state.fire;
+    try {
+      if (fire.length > maxFireCount(board)) throw new Error('火焰符不足或本局次数已用完');
+      const field = board.field.map((cell) => Object.assign({}, cell));
+      burnColumns(field, fire);
+      const next = Object.assign({}, board, {
+        field: field.filter((c) => c.hp > 0),
+        fire: board.fire - fire.length * board.mult,
+        firesLeft: board.firesLeft - fire.length
+      });
+      const cleared = board.field.length - next.field.length;
+      commit(next, `第 ${board.turn} 回合 · 火焰符清除 ${cleared} 只，未推进回合`);
+    } catch (e) {
+      state.error = e.message || '请核对火焰符';
+      render();
+    }
+  }
+
+  /* ---------------- 求解 ---------------- */
+  function solve() {
+    let board = state.board;
+    if (board.pending) {
+      board = Object.assign({}, board, { pending: false });
+      commit(board, state.log, false);
+    }
+
+    let error = '';
+    if (!board.team.some(Boolean)) error = '先点上阵区或休息区，添加伙伴';
+    else if (board.drink !== -1 && board.drink < board.mult) error = '饮料不足，请核对倍率和库存';
+
+    if (error) {
+      patch(Object.assign({}, EMPTY_UI, renderState(board), { error }));
+      scrollToAdvice();
+      return;
+    }
+
+    const one = solveTwoRound(board, false);
+    if (!one) {
+      patch(Object.assign({}, EMPTY_UI, renderState(board), {
+        error: '找不到安全走法，请核对血量、休息位和符纸库存'
+      }));
+      scrollToAdvice();
+      return;
+    }
+
+    if (board.drink !== -1 && board.drink < 2 * board.mult) {
+      patch(Object.assign({}, EMPTY_UI, { hint: one }, renderState(board, one)));
+      scrollToAdvice();
+      return;
+    }
+
+    const two = solveTwoRound(board, true);
+
+    if (two && actionTitle(board, two.action) !== actionTitle(board, one.action)) {
+      patch(Object.assign({}, EMPTY_UI, {
+        hint: one,
+        alternative: two,
+        altText: actionTitle(board, two.action)
+      }, renderState(board, one)));
+      scrollToAdvice();
+      return;
+    }
+
+    patch(Object.assign({}, EMPTY_UI, { hint: two || one }, renderState(board, two || one)));
+    scrollToAdvice();
+  }
+
+  function useAlternative() {
+    if (!state.alternative) return;
+    const alt = state.alternative;
+    patch(Object.assign({
+      hint: alt,
+      alternative: null,
+      altText: ''
+    }, renderState(state.board, alt)));
+  }
+
+  function apply() {
+    const board = state.board;
+    const hint = state.hint;
+    if (!hint || board.pending) return;
+    const res = applyAction(board, hint.action);
+    if (res.dead) return;
+    const title = actionTitle(board, hint.action);
+    const log = `第 ${board.turn} 回合 · ${title} · 击杀 ${res.kills} 只` +
+      (res.collected ? ` · 获得伙伴 ${res.collected}` : '') +
+      (res.lost ? ` · 休息区已满，错过 ${res.lost} 名伙伴` : '');
+    commit(res.board, log);
+    scrollToBoard();
+  }
+
+  /* ---------------- 渲染 ---------------- */
+  const art = (name) => (BOARD_ART[name] ? `<img src="${BOARD_ART[name]}" alt="" onerror="this.style.display='none'">` : '');
+  const artTag = (name, cls) => (BOARD_ART[name] ? `<img class="${cls}" src="${BOARD_ART[name]}" alt="" onerror="this.style.display='none'">` : '');
+
+  function resourcesHtml() {
+    const b = state.board;
+    const stock = (key, label, value) => {
+      const icon = BOARD_ART[key] ? artTag(key, 'stock-art') : `<span>${label}</span>`;
+      return `<span class="stock">${icon}<span>${value}</span></span>`;
+    };
+    return `
+      <button class="resources" data-hit="settings">
+        <span class="multi">${b.mult}倍</span>
+        ${stock('drink', '饮料', b.drink === -1 ? '—' : b.drink)}
+        ${stock('fire', '火符', b.fire)}
+        ${stock('ice', '冰符', b.ice)}
+        <span class="change">设置 ›</span>
+      </button>`;
+  }
+
+  function advice() {
+    const s = state;
+    if (s.error && !s.sheet) {
+      return `<div class="advice" id="wave-advice"><div class="message">${esc(s.error)}</div></div>`;
+    }
+    if (s.hint) {
+      return `<div class="advice has-hint" id="wave-advice">
+        <div class="order">${esc(s.title)}</div>
+        <div>${esc(s.summary)}</div>
+        <div>${esc(s.forecast)}</div>
+        ${s.next ? `<div class="sub">${esc(s.next)}</div>` : ''}
+        ${s.alternative && s.alternative.replacesDeadEnd ? '<div class="message">这步下轮没有无符解，换个走法可连守两轮。</div>' : ''}
+        ${s.alternative ? `<button class="change-plan" data-hit="alt">切换两轮方案 › ${esc(s.altText)}</button>` : ''}
+      </div>`;
+    }
+    if (s.manual) {
+      return `<div class="advice" id="wave-advice">
+        <div class="order">${s.source === -1 ? '选择要移动的伙伴' : '再点上阵区的目标格'}</div>
+        <div>点敌区选火符列，再点取消。用符后请重新选人。</div>
+        ${s.fire.length && !s.ice ? `<button class="change-plan" data-hit="apply-fire">${artTag('fire', 'stock-art')}仅用火焰符，不推进回合</button>` : ''}
+      </div>`;
+    }
+    if (s.board.pending) {
+      return `<div class="advice" id="wave-advice">
+        <div class="order">补录新怪，核对这一轮</div>
+        <div>新怪点格补录，会自动沿用上次的怪物和血量，没刷新直接确认。</div>
+      </div>`;
+    }
+    return `<div class="advice" id="wave-advice">
+      <div class="order">${s.danger ? `危险线有 ${s.danger} 只邪祟` : '按游戏画面点格布置'}</div>
+      <div>上方放邪祟、信物，下方选伙伴和面板伤害。</div>
+    </div>`;
+  }
+
+  function boardHtml() {
+    const s = state;
+    const cols = s.cols.map((c) => `<span>${c} 列</span>`).join('');
+
+    let fieldHtml = '';
+    for (const c of s.cells) {
+      if (c.tail) continue;
+      const cls = ['tile'];
+      if (c.kind) cls.push(c.kind);
+      if (c.headSide) cls.push(c.headSide);
+      if (c.compact) cls.push('compact');
+      if (c.danger) cls.push('danger');
+      const fireHit = c.leftFire || c.rightFire;
+      if (c.marked && !(c.kind === 'boss' && fireHit)) cls.push('spell');
+      if (s.board.pending && c.at < 5 && !c.kind) cls.push('spawn');
+
+      let inner = '';
+      if (c.kind) {
+        const artSrc = BOARD_ART[c.sprite] || '';
+        inner += artSrc
+          ? `<img class="piece" src="${artSrc}" alt="${esc(c.label)}" onerror="this.style.display='none'">`
+          : `<span class="fallback">${esc(c.label)}</span>`;
+        if (c.value) {
+          inner += `<div class="meter${c.value.length > 5 ? ' long' : ''}">${artTag('hp', 'plate')}<span>${esc(c.value)}</span></div>`;
+        }
+        if (c.prediction) inner += `<span class="estimate">${esc(c.prediction)}</span>`;
+      } else {
+        inner += '<span class="plus">＋</span>';
+      }
+
+      if (c.kind === 'boss') {
+        inner += `<span class="half left${c.leftFire ? ' burn' : ''}" data-hit="tile" data-at="${c.at}"></span>`;
+        inner += `<span class="half right${c.rightFire ? ' burn' : ''}" data-hit="tile" data-at="${c.at + 1}"></span>`;
+      }
+
+      fieldHtml += `<button class="${cls.join(' ')}" data-hit="tile" data-at="${c.at}">${inner}</button>`;
+    }
+
+    const allyTile = (item) => {
+      const cls = ['tile', 'ally'];
+      if (item.color) cls.push(item.color);
+      if (item.mark) cls.push(item.mark);
+      let inner = '';
+      if (item.power) {
+        const src = BOARD_ART[item.color] || '';
+        inner += src
+          ? `<img class="piece" src="${src}" alt="${esc(item.label)}" onerror="this.style.display='none'">`
+          : `<span class="fallback">${esc(item.label)}</span>`;
+        inner += `<div class="meter attack">${artTag('power', 'plate')}<div class="ember"></div><span>${item.power}</span></div>`;
+      } else {
+        inner += '<span class="plus">＋</span>';
+      }
+      if (item.mark) inner += `<span class="pin">${item.mark === 'origin' ? '起' : '终'}</span>`;
+      return `<button class="${cls.join(' ')}" data-hit="ally" data-i="${item.i}">${inner}</button>`;
+    };
+
+    const frontHtml = s.front.map(allyTile).join('');
+    const restHtml = s.reserve.map(allyTile).join('');
+
+    return `
+      <div class="board">
+        <div class="cols">${cols}</div>
+        <div class="five battlefield${s.topBoss ? ' crown-space' : ''}">
+          ${artTag('stones', 'terrain')}
+          ${fieldHtml}
+        </div>
+        <div class="boundary">危险线</div>
+        <div class="allies">
+          <div class="five formation">
+            ${artTag('sand', 'terrain')}
+            ${frontHtml}
+          </div>
+          <div class="five rest">
+            <span>休息区</span>
+            ${restHtml}
+            <button class="small" data-hit="settings">${s.board.slots} 格 ›</button>
+          </div>
+          <div class="arrow" id="moveArrow"></div>
+        </div>
+        <div class="legend">
+          <div class="legend-key start-key"><i class="key-box"></i>起点</div>
+          <div class="legend-key end-key"><i class="key-box"></i>终点</div>
+          <div class="legend-key risk-key"><i class="key-box"></i>危险</div>
+          <div class="legend-key spell-key"><i class="key-box"></i>用符</div>
+        </div>
+        ${resourcesHtml()}
+      </div>`;
+  }
+
+  function dockHtml() {
+    const s = state;
+    let html = '';
+    if (!s.board.pending) {
+      html += `<button class="small" data-hit="manual">${s.manual ? '返回布置' : '自己走'}</button>`;
+    }
+    if (s.manual) {
+      html += `<button class="small${s.ice ? ' gold' : ''}" data-hit="ice">${artTag('ice', 'stock-art')}${s.ice ? '取消冰冻' : '用冰符'}</button>`;
+    }
+    if (s.hint) {
+      html += `<button class="main" data-hit="apply">${s.alternative && s.alternative.replacesDeadEnd ? '仍用原走法' : '应用并结算'}</button>`;
+    } else if (!s.manual) {
+      html += `<button class="main" data-hit="solve">${s.board.pending ? '确认棋面，求建议' : '求走法建议'}</button>`;
+    }
+    return `
+      <div class="bottom-dock">
+        <div class="dock-head">
+          <span class="round">第 ${s.board.turn} 回合</span>
+          <button class="dock-btn" data-hit="undo"${s.canUndo ? '' : ' disabled'}>撤销</button>
+          <button class="dock-btn" data-hit="restart">新局</button>
+        </div>
+        <div class="controls">${html}</div>
+      </div>`;
+  }
+
+  function sheetHtml(enterClass) {
+    const s = state;
+    if (!s.sheet) return '';
+
+    let body = '';
+    let title = s.sheet === 'settings' ? '本局设置' : s.where;
+
+    if (s.sheet === 'field') {
+      title = s.where;
+      const kinds = s.kinds.map((k) => `
+        <button class="pick${s.kind === k.id ? ' chosen' : ''}" data-hit="kind" data-kind="${k.id}">
+          ${artTag(k.id, 'choice-art')}<span>${esc(k.label)}</span>
+        </button>`).join('');
+
+      let pairs = '';
+      if (s.kind === 'boss') {
+        pairs = `<div class="pair-picker">
+          ${s.pairs.length ? '<span>占两格，共用血量</span>' : '<span class="message">左右都没有空位，请先腾出一格</span>'}
+          ${s.pairs.map((p) => `<button class="pick${s.bossAt === p.at ? ' active' : ''}" data-hit="pair" data-at="${p.at}">${esc(p.label)}</button>`).join('')}
+        </div>`;
+      }
+
+      body = `
+        <div class="four">${kinds}</div>
+        ${pairs}
+        ${(s.kind === 'normal' || s.kind === 'boss') ? `
+        <div class="line entry"><span>剩余血量</span>
+          <input data-inp="hp" type="number" inputmode="numeric" maxlength="8" value="${esc(s.hp)}" placeholder="输入血量">
+        </div>` : ''}
+        <div class="controls">
+          <button class="small" data-hit="clear-cell">清空</button>
+          <button class="main" data-hit="save-cell"${s.kind === 'boss' && !s.pairs.length ? ' disabled' : ''}>放入棋盘</button>
+        </div>`;
+    } else if (s.sheet === 'team') {
+      const partners = s.partners.map((p) => `
+        <button class="pick partner-choice${s.side === p.side ? ' chosen' : ''}" data-hit="side" data-side="${p.side}">
+          ${artTag(p.id, 'choice-art')}<span>${esc(p.label)}</span>
+        </button>`).join('');
+      const powers = s.powers.map((v) => {
+        const active = s.board.team[s.target] === s.side * v;
+        return `<button class="pick${active ? ' active' : ''}" data-hit="power" data-power="${v}">${v}</button>`;
+      }).join('');
+      body = `
+        <div class="controls">${partners}</div>
+        <div class="tips">点选游戏里显示的伤害值</div>
+        <div class="five">${powers}</div>
+        <button class="clear" data-hit="clear-partner">清空此位</button>`;
+    } else {
+      const multBtns = s.mults.map((v) => `<button class="pick${s.cfg.mult === v ? ' active' : ''}" data-hit="choice" data-name="mult" data-value="${v}">${v} 倍</button>`).join('');
+      const slotBtns = s.slots.map((v) => `<button class="pick${s.cfg.slots === v ? ' active' : ''}" data-hit="choice" data-name="slots" data-value="${v}">${v} 格</button>`).join('');
+      const inputs = s.fields.map((f) => `
+        <div class="line entry">
+          <span class="stock">${artTag(f.key, 'stock-art')}<span>${esc(f.name)}</span></span>
+          <input data-inp="cfg" data-name="${f.key}" type="number" inputmode="numeric" maxlength="8" value="${esc(s.cfg[f.key])}" placeholder="${f.key === 'drink' ? '不限制' : '0'}">
+        </div>`).join('');
+      body = `
+        <div class="controls"><span>消耗倍率</span>${multBtns}</div>
+        <div class="controls"><span>休息区</span>${slotBtns}</div>
+        <div class="tips">按已解锁格数选择，10 倍每次消耗 10 张符。</div>
+        ${inputs}
+        <button class="main" data-hit="save-settings">保存设置</button>`;
+    }
+
+    return `
+      <div class="mask${enterClass || ''}" data-hit="mask">
+        <div class="sheet">
+          <div class="line">
+            <span class="round">${esc(title)}</span>
+            <button class="small" data-hit="close-sheet">取消</button>
+          </div>
+          ${body}
+          ${s.error ? `<div class="message">${esc(s.error)}</div>` : ''}
+        </div>
+      </div>`;
+  }
+
+  function esc(str) {
+    return String(str === undefined || str === null ? '' : str)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function focusHpInput() {
+    if (state.sheet !== 'field') return;
+    if (state.hp) return;
+    if (state.kind !== 'normal' && state.kind !== 'boss') return;
+    // 触屏设备不自动聚焦，避免弹出键盘时页面/弹窗跳动；桌面端仍自动聚焦
+    try {
+      if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return;
+    } catch (e) { /* 忽略 */ }
+    const input = document.querySelector('input[data-inp="hp"]');
+    if (!input) return;
+    try { input.focus({ preventScroll: true }); } catch (e) { input.focus(); }
+  }
+
+  function scrollToAdvice() {
+    const el = document.getElementById('wave-advice');
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const dock = document.querySelector('.bottom-dock');
+    const reserve = (dock ? dock.getBoundingClientRect().height : 90) + 12;
+    if (rect.top >= 0 && rect.bottom <= window.innerHeight - reserve) return;
+    if (typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+
+  function scrollToBoard() {
+    if (window.scrollY > 4 && typeof window.scrollTo === 'function') {
+      try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { /* 忽略 */ }
+    }
+  }
+
+  // 页面骨架只建一次；棋盘和弹窗各自更新，避免整页 innerHTML 重绘导致闪屏
+  app.innerHTML = `
+    <div class="page-head">
+      <span class="brand-title">走江踏浪</span><span class="brand-sub">布局分析器</span>
+    </div>
+    <div id="gameRoot"></div>
+    <div id="sheetRoot"></div>
+    <div class="lab-note">离线分析工具 · 数据仅保存在本机 · 与游戏连接无关</div>
+  `;
+  const gameRoot = document.getElementById('gameRoot');
+  const sheetRoot = document.getElementById('sheetRoot');
+
+  // 预加载弹窗用图，避免第一次打开时图片晚到闪一下
+  if (typeof Image === 'function') {
+    ['normal', 'boss', 'bottle', 'scroll', 'li', 'qin', 'drink', 'fire', 'ice'].forEach((key) => {
+      if (BOARD_ART[key]) new Image().src = BOARD_ART[key];
+    });
+  }
+
+  let lastGameHtml = '';
+  let lastSheetHtml = '';
+  let sheetWasOpen = false;
+
+  function render() {
+    const s = state;
+    const gameHtml = `
+      <div class="game">
+        ${boardHtml()}
+        ${advice()}
+        ${s.log ? `<div class="log">${esc(s.log)}</div>` : ''}
+        ${dockHtml()}
+      </div>`;
+    if (gameHtml !== lastGameHtml) {
+      gameRoot.innerHTML = gameHtml;
+      lastGameHtml = gameHtml;
+      positionArrow();
+    }
+
+    const isOpen = !!s.sheet;
+    const enterClass = isOpen && !sheetWasOpen ? ' enter' : '';
+    const markup = sheetHtml(enterClass);
+    if (markup !== lastSheetHtml) {
+      sheetRoot.innerHTML = markup;
+      lastSheetHtml = markup;
+      focusHpInput();
+    }
+    if (isOpen !== sheetWasOpen) {
+      sheetWasOpen = isOpen;
+      if (document.body) document.body.classList.toggle('modal-open', isOpen);
+    }
+  }
+
+  // 走法箭头：按实际格子位置算，不依赖百分比假设
+  function positionArrow() {
+    const el = document.getElementById('moveArrow');
+    if (!el) return;
+    const hint = state.hint;
+    const action = hint && hint.action;
+    if (!action) {
+      el.style.display = 'none';
+      return;
+    }
+    const wrap = el.parentElement;
+    const fromEl = wrap.querySelector('[data-i="' + action.from + '"]');
+    const toEl = wrap.querySelector('[data-i="' + action.to + '"]');
+    if (!fromEl || !toEl) {
+      el.style.display = 'none';
+      return;
+    }
+    const wrapRect = wrap.getBoundingClientRect();
+    const fr = fromEl.getBoundingClientRect();
+    const tr = toEl.getBoundingClientRect();
+    const x1 = fr.left + fr.width / 2 - wrapRect.left;
+    const y1 = fr.top + fr.height / 2 - wrapRect.top;
+    const x2 = tr.left + tr.width / 2 - wrapRect.left;
+    const y2 = tr.top + tr.height / 2 - wrapRect.top;
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.sqrt(dx * dx + dy * dy);
+    if (!len) {
+      el.style.display = 'none';
+      return;
+    }
+    const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+    el.style.display = 'block';
+    el.style.left = x1 + 'px';
+    el.style.top = (y1 - 3) + 'px';
+    el.style.width = Math.max(0, len - 18) + 'px';
+    el.style.transform = 'rotate(' + angle + 'deg)';
+  }
+
+  /* ---------------- 事件 ---------------- */
+  app.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-hit]');
+    if (!el) return;
+    const hit = el.dataset.hit;
+    const at = Number(el.dataset.at);
+    const i = Number(el.dataset.i);
+
+    if (hit === 'tile') { cell(at); return; }
+    if (hit === 'ally') { partner(i); return; }
+    if (hit === 'undo') { undo(); return; }
+    if (hit === 'restart') { restart(); return; }
+    if (hit === 'settings') { openSheet('settings'); return; }
+    if (hit === 'manual') { manualMode(); return; }
+    if (hit === 'ice') { toggleIce(); return; }
+    if (hit === 'apply') { apply(); return; }
+    if (hit === 'solve') { solve(); return; }
+    if (hit === 'alt') { useAlternative(); return; }
+    if (hit === 'apply-fire') { applyFire(); return; }
+    if (hit === 'close-sheet') { closeSheet(); return; }
+    if (hit === 'mask') {
+      // 只有点到遮罩本身才关闭，点弹窗内容（冒泡上来的）不关
+      if (e.target === el) closeSheet();
+      return;
+    }
+    if (hit === 'kind') { chooseKind(el.dataset.kind); return; }
+    if (hit === 'pair') { choosePair(at); return; }
+    if (hit === 'save-cell') { saveCell(false); return; }
+    if (hit === 'clear-cell') { saveCell(true); return; }
+    if (hit === 'side') { chooseSide(Number(el.dataset.side)); return; }
+    if (hit === 'power') { savePartner(Number(el.dataset.power)); return; }
+    if (hit === 'clear-partner') { savePartner(0); return; }
+    if (hit === 'choice') {
+      state.cfg[el.dataset.name] = Number(el.dataset.value);
+      render();
+      return;
+    }
+    if (hit === 'save-settings') { saveSettings(); return; }
+  });
+
+  app.addEventListener('input', (e) => {
+    const el = e.target;
+    if (el.dataset.inp === 'hp') state.hp = el.value;
+    if (el.dataset.inp === 'cfg') state.cfg[el.dataset.name] = el.value;
+  });
+
+  function saveSettings() {
+    const cfg = state.cfg;
+    const board = state.board;
+    if (board.team.slice(10 + cfg.slots).some(Boolean)) {
+      state.error = '请先清空要关闭的休息位';
+      render();
+      return;
+    }
+    const next = Object.assign({}, board, {
+      mult: cfg.mult,
+      slots: cfg.slots,
+      drink: cfg.drink === '' ? -1 : Number(cfg.drink),
+      fire: Number(cfg.fire),
+      ice: Number(cfg.ice),
+      firesLeft: Number(cfg.firesLeft),
+      icesLeft: Number(cfg.icesLeft)
+    });
+    if (validateBoard(next) && cfg.firesLeft !== '' && cfg.icesLeft !== '') {
+      state.sheet = '';
+      commit(next, state.log);
+    } else {
+      state.error = '库存请填非负整数，两种剩余次数均为 0–5';
+      render();
+    }
+  }
+
+  window.addEventListener('resize', positionArrow);
+  render();
+})();
+
+</script>
+</body>
+</html>

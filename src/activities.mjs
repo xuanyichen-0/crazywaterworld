@@ -13,10 +13,13 @@ import { activityTimestamp, catalogEntry, pushedActivityEntries } from './activi
 import { weekChipPlan, checkWeekChipFactory, openWeekChipRound } from './week-chip.mjs';
 import { festivalTaskWindow } from './activity-availability.mjs';
 import { watchHeroRaidPushes } from './hero-raid-automation.mjs';
+import { claimOnlineWelfare, onlineWelfareState, scheduleOnlineWelfare } from './online-welfare.mjs';
+import { rewardSchedule } from './reward-schedule.mjs';
 import { claimFestivalRewards, claimWeeklyRewards, claimVipDaily, festivalRewardKeys, weeklyRewardKeys, festivalRewardState, snowballState,
   compassState, weekChargeState, weekHeroStarState, weekFreePackState, syncFestivalDay } from './free-rewards.mjs';
 
-const weekNames = { 1: '勇士战令', 2: '累计充值', 3: '英雄升星', 4: '幸运转盘', 5: '不差钱商人', 6: '硅晶达标', 7: '周翻牌' };
+// 8 = 补给达标：与硅晶达标（6）按周交替开放，本期只做展示识别，协议尚未包含该活动的状态/领奖消息。
+const weekNames = { 1: '勇士战令', 2: '累计充值', 3: '英雄升星', 4: '幸运转盘', 5: '不差钱商人', 6: '硅晶达标', 7: '周翻牌', 8: '补给达标' };
 const serverNow = client => (Date.now() + (client.serverClockOffsetMs || 0)) / 1000;
 const open = (activity, now) => activity.startTime <= now && now < activity.endTime;
 const linkageNames = { 28: '龙王罗盘', 29: '酆都法旨', 30: '驱邪除祟' };
@@ -251,13 +254,14 @@ export async function runActivity(client, config, { activityId, taskKey, enabled
     : activityId === 'vip' ? { id: 'vip', name: 'VIP 每日奖励', taskKeys: ['vipDaily'] }
     : activityId === 'pirates' ? { id: 'pirates', name: '海盗首杀', taskKeys: ['campaignReports', 'openRankRewards'] }
     : activityId === 'openrank' ? { id: 'openrank', name: '开服冲榜', taskKeys: ['openRankRewards'] }
+    : activityId === 'onlineWelfare' ? { id: 'onlineWelfare', name: '在线福利', taskKeys: ['onlineWelfare'] }
     : activityEntries(client, week).find(row => row.id === activityId);
   if (!activity) throw new Error('活动已结束或尚未开放，请刷新活动');
   if (!activity.taskKeys.includes(taskKey)) throw new Error('该活动不支持所选操作');
   if (activity.kind === 'weekly' && week.filter(row => row.type === activity.weekType).length !== 1) {
     throw new Error('当前周活动期次不唯一，请刷新后再试');
   }
-  const allowed = key => key === taskKey && enabled() && (['fish', 'vip', 'pirates', 'openrank'].includes(activityId)
+  const allowed = key => key === taskKey && enabled() && (['fish', 'vip', 'pirates', 'openrank', 'onlineWelfare'].includes(activityId)
     || activityEntries(client, week).some(row => row.id === activityId));
   const results = [];
   const collect = entry => { results.push(entry); report(entry); };
@@ -272,6 +276,11 @@ export async function runActivity(client, config, { activityId, taskKey, enabled
   } else if (taskKey === 'edictPass') {
     await edictPassActivity(client, config, { ...channel, player, key: taskKey, label: activity.name + '战令', ledger, manual: true,
       settings: getSettings, enabled: () => allowed(taskKey), report: collect });
+  } else if (taskKey === 'onlineWelfare') {
+    const result = await claimOnlineWelfare(client, config, { player, ledger, enabled: () => allowed(taskKey) });
+    scheduleOnlineWelfare(rewardSchedule(client), result);
+    client.emit?.('onlineWelfareChanged');
+    collect(result);
   } else if (taskKey === 'vipDaily') await claimVipDaily(client, config, player, allowed, collect);
   else if (taskKey === 'campaignReports') await claimReportRewards(client, config, {
     enabled: () => allowed(taskKey), ledger, report: collect });
@@ -292,7 +301,7 @@ export async function runActivity(client, config, { activityId, taskKey, enabled
 const text = (config, rows = []) => rows.map(([id, num]) => displayMaterial(config, id) + ' ×' + num).join('、');
 
 // One line per reward so each tab says what can be collected before anything is clicked.
-async function rewardStatus(client, config, activities, week, player, { readOrder, readInventory }, owner) {
+async function rewardStatus(client, config, activities, week, player, { readOrder, readInventory }, owner, ledger = null) {
   const status = {};
   const put = (id, lines, ready, badge = '可领') => { status[id] = { lines, ready, badge }; };
   const safely = async (id, work) => {
@@ -358,6 +367,14 @@ async function rewardStatus(client, config, activities, week, player, { readOrde
       }
     });
   }
+  if (player) await safely('onlineWelfare', async () => {
+    const state = await onlineWelfareState(client, config, player, ledger);
+    const lines = [state.count == null ? state.reason : '已领 ' + state.count + '/7 · ' + state.reason];
+    const gift = state.id && config.tables?.FreeRewardCfg?.data?.find(item => item.id === state.id);
+    if (gift) lines.push('本档奖励 · ' + text(config, gift.reward));
+    put('onlineWelfare', lines, state.ready);
+    status.onlineWelfare.nextAt = state.nextAt;
+  });
   await safely('openrank', async () => {
     const ranks = [];
     for (const rank of openRanks) ranks.push(await openRankState(client, config, player, rank));
@@ -371,7 +388,7 @@ async function rewardStatus(client, config, activities, week, player, { readOrde
   return status;
 }
 
-export async function activityView(client, festivals = [], config = null, player = null, owner = null) {
+export async function activityView(client, festivals = [], config = null, player = null, owner = null, ledger = null) {
   const schedule = await weekSchedule(client), time = serverNow(client);
   const week = schedule.filter(row => open(row, time));
   const activities = activityEntries(client, schedule, festivals, { includeInactive: true });
@@ -383,7 +400,7 @@ export async function activityView(client, festivals = [], config = null, player
     readOrder: () => orderRead ??= readWeekOrder(client, week, config),
     readInventory: () => inventoryRead ??= readWeekOrderInventory(client),
   };
-  const status = await rewardStatus(client, config, active, week, player, reads, owner);
+  const status = await rewardStatus(client, config, active, week, player, reads, owner, ledger);
   const heroActivities = active.filter(row => row.id.startsWith('hero-raid:'));
   if (heroActivities.length) {
     const state = watchHeroRaidPushes(client);

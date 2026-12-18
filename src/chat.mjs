@@ -76,7 +76,7 @@ function latest(rows, conversations) {
   return [...new Map(rows.map(row => [row.peerId, row])).values()].sort((a, b) => b.time - a.time);
 }
 
-export function createGameChat(client, { player, config, changed }) {
+export function createGameChat(client, { player, config, changed, archive }) {
   const feeds = new Map();
   const ownId = exactAutomationId(player.playerId);
   const emojiRows = (config?.tables?.EmojiCfg?.data ?? [])
@@ -155,6 +155,25 @@ export function createGameChat(client, { player, config, changed }) {
       time: record.timestamp, content: media(record.type, record.message, record.emoji), own, peerId,
       avatar: showPeer ? peer.avatar : player.avatar });
   }
+  // ---- 长期归档 ----
+  // 归档只记「实时推送」的部分。历史回读不进归档, 否则每次打开面板都会把旧消息重复写一遍。
+  function archivePublic(message, kind, channel) {
+    if (!archive) return;
+    const row = publicRow(message);
+    if (!row) return;
+    archive.append(kind, { account: ownId || '', channel, senderId: row.senderId || '', sender: row.sender,
+      time: row.time || 0, system: Boolean(row.system), own: Boolean(row.own), text: row.text || '',
+      type: message.content?.type ?? 0, ...(row.emoji == null ? {} : { emoji: row.emoji }) });
+  }
+  function archivePrivate(peer, record) {
+    if (!archive || !record) return;
+    const peerId = exactAutomationId(peer?.playerId);
+    if (!peerId) return;
+    const { text, emoji } = media(record.type, record.message, record.emoji);
+    archive.append('private', { account: ownId || '', peerId, peer: peer?.nickname || peerId,
+      side: record.side ?? 0, own: record.side === 1, time: record.timestamp || 0, text: text || '',
+      type: record.type ?? 0, ...(emoji == null ? {} : { emoji }) });
+  }
   function append(key, row, dirty) {
     const feed = feeds.get(key);
     if (!feed || !row) return;
@@ -184,6 +203,8 @@ export function createGameChat(client, { player, config, changed }) {
       const chat = body.record;
       const id = exactAutomationId(chat?.peer?.playerId);
       if (!id) return;
+      // 先归档再进界面缓存: 没有打开聊天面板也要留档。
+      archivePrivate(chat.peer, chat.record);
       append('private', privateRow(chat.peer, chat.record, true), dirty);
       append('private/' + id, privateRow(chat.peer, chat.record, false), dirty);
     } else if (name === 'SCChatReceive' || name === 'SCBatchChatReceive') {
@@ -191,6 +212,8 @@ export function createGameChat(client, { player, config, changed }) {
         if (channel !== 1 && channel !== 2) continue;
         const system = message?.content?.systemMsgId;
         const key = channel === 2 ? 'guild' : system ? 'system' : 'world';
+        // 归档不跟随 needCache 开关: 该开关只决定界面是否缓存, 不是消息重要性的判据。
+        archivePublic(message, key, channel);
         if (!feeds.has(key)) continue;
         if (system && config?.tables?.SystemChatMsgCfg?.data?.find(row => row.id === system)?.needCache === '否') continue;
         append(key, publicRow(message), dirty);
@@ -249,7 +272,9 @@ export function createGameChat(client, { player, config, changed }) {
       blocked = new Set((reply.list ?? []).map(row => exactAutomationId(row.playerId)).filter(Boolean));
       current();
     }
-    const reply = await client.request('ChatRecordRequest', { channel: channel === 'guild' ? 2 : 1 }, 'ChatRecordResponse');
+    // 游戏 1.14.6 起本字段由频道号 int32 改成嵌套 ChatChannel{type,id}。
+    // 继续传数字会被当成对象编码成 type=0，服务器一律回 BUSINESS_BLOCKING。
+    const reply = await client.request('ChatRecordRequest', { channel: { type: channel === 'guild' ? 2 : 1 } }, 'ChatRecordResponse');
     return (reply.message ?? []).filter(message => channel === 'guild' || Boolean(message.content?.systemMsgId) === (channel === 'system')).map(publicRow);
   }
 
@@ -308,7 +333,7 @@ export function createGameChat(client, { player, config, changed }) {
     const wireChannel = channel === 'guild' ? 2 : 1;
     const name = privateChat ? 'PrivateChatSendRequest' : 'SendChatRequest';
     const body = privateChat ? { type, peerPlayerId: automationWireId(peer), ...(isEmoji ? { message: '', emoji } : { message: text }) }
-      : { channel: wireChannel, content: isEmoji ? { type, attachment: { emoji } } : { type, text, attachment: {} } };
+      : { channel: { type: wireChannel }, content: isEmoji ? { type, attachment: { emoji } } : { type, text, attachment: {} } };
     return schedule(async () => {
       if (item?.actId) await loadUnlocks(current);
       let attempted = false, echoed = false;

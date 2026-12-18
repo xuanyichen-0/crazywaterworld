@@ -3,18 +3,18 @@ import os from 'node:os';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { warForgeFixture, warForgeSettings } from './fixtures/war-forge.mjs';
-import { defaultSettings, validateSettings, importAutomationSettings, createUsageLedger, saveAutomationSettings, loadAutomationSettings } from '../src/automation-settings.mjs';
-import { cityPetrolCost, readCityWar, planCityWar, runCityWar } from '../src/city-war.mjs';
-import { readEquipmentForge, planEquipmentForge, releaseStaleEquipmentForge, runEquipmentForge } from '../src/equipment-forge.mjs';
-import { beginOrderMaterialSpend, pendingOrderMaterialSpends } from '../src/order-reservations.mjs';
-import { readTreasureLoot, planTreasureLoot, runTreasureLoot } from '../src/treasure-loot.mjs';
-import { runLoop } from '../src/loop.mjs';
-import { exactAutomationId } from '../src/automation-policy.mjs';
-
 const parent = path.join(os.tmpdir(),'cw-war-forge-test-runs');
 fs.mkdirSync(parent, { recursive: true });
 const directory = fs.mkdtempSync(path.join(parent, 'run-')); process.env.CW_DATA_DIR = directory;
+// 项目模块必须等隔离目录写入环境后再加载，否则 accounts.mjs 会缓存真实 data/ 目录。
+const { warForgeFixture, warForgeSettings } = await import('./fixtures/war-forge.mjs');
+const { defaultSettings, validateSettings, importAutomationSettings, createUsageLedger, saveAutomationSettings, loadAutomationSettings } = await import('../src/automation-settings.mjs');
+const { cityPetrolCost, readCityWar, planCityWar, runCityWar } = await import('../src/city-war.mjs');
+const { readEquipmentForge, planEquipmentForge, releaseStaleEquipmentForge, runEquipmentForge } = await import('../src/equipment-forge.mjs');
+const { beginOrderMaterialSpend, pendingOrderMaterialSpends } = await import('../src/order-reservations.mjs');
+const { readTreasureLoot, planTreasureLoot, runTreasureLoot } = await import('../src/treasure-loot.mjs');
+const { runLoop } = await import('../src/loop.mjs');
+const { exactAutomationId } = await import('../src/automation-policy.mjs');
 const results = []; let sequence = 0;
 const ledger = (options = {}) => createUsageLedger('模拟账号', { file: path.join(directory, 'usage-' + (++sequence) + '.json'), ...options });
 const check = async (name, action) => {

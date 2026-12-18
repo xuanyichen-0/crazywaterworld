@@ -31,17 +31,30 @@ function validateConfig(tables) {
   for (const key of ['ResourceCfg', 'ItemCfg', 'ModuleOpenCfg', 'WorldParamCfg', 'WorldScenarioCfg']) {
     if (!rows(tables, key).length) throw new Error('远程配置缺少 ' + key);
   }
-  const scenarios = rows(tables, 'WorldScenarioCfg').map(row => row.id);
-  if (scenarios.length > 16 || new Set(scenarios).size !== scenarios.length
-    || scenarios.some(id => !Number.isSafeInteger(id) || id < 1 || id > 100)) throw new Error('远程场景列表无效');
-  for (const id of scenarios) {
+  const scenarioRows = rows(tables, 'WorldScenarioCfg');
+  // 1.15.1 起新增 202 这类活动场景（复用 world_map2），旧的「id 必须在 1–100」会整包被判无效。
+  // 地图文件按每个场景声明的 map 命名，所以这里按 map 去重后返回「有独立地图的场景 id」，
+  // 下载、完整性校验和 active.json 都只认这份列表。
+  if (!scenarioRows.length || scenarioRows.length > 32) throw new Error('远程场景列表无效');
+  const maps = new Map();
+  for (const row of scenarioRows) {
+    if (!Number.isSafeInteger(row?.id) || row.id < 1 || row.id > 9999) throw new Error('远程场景列表无效');
+    const name = typeof row.map === 'string' && row.map ? row.map : 'world_map' + row.id;
+    if (!/^world_map\d{1,4}$/.test(name)) throw new Error('远程场景 ' + row.id + ' 的地图名无效：' + name);
+    // 只有「地图名与场景号一致」的场景才单独落盘。202 这类复用 world_map2 的活动场景
+    // 不重复下载，也让 active.json 的场景号与文件名一一对应。
+    if (name !== 'world_map' + row.id) continue;
+    if (!maps.has(name)) maps.set(name, row.id);
+  }
+  if (!maps.size) throw new Error('远程场景列表无效');
+  for (const id of maps.values()) {
     const cities = rows(tables, id + '_CityCfg'), costs = rows(tables, id + '_AttackCityConsumeCfg');
     if (!cities.length || !cities.some(city => city.guildIndex > 0)
       || cities.some(city => !Number.isSafeInteger(city.id) || city.id < 1)) throw new Error('远程配置缺少场景 ' + id + ' 的有效城市或主城');
     if (!costs.length || costs.some(row => !Number.isFinite(row.dist) || row.dist < 0 || !Number.isFinite(row.cost) || row.cost <= 0))
       throw new Error('远程配置缺少场景 ' + id + ' 的有效行军费用');
   }
-  return scenarios;
+  return [...maps.entries()].map(([map, id]) => ({ id, map }));
 }
 
 function validateMap(raw, tables, id) {
@@ -161,12 +174,12 @@ export function createResourceUpdater({ root = resourceDirectory(), policy, fetc
     const raw = packs.length === 1 ? packs[0] : packs, tables = extractTables(raw), scenarios = validateConfig(tables);
     const mapIndex = await getJson(RESOURCE_SERVER + 'remote/world_map/config.' + mapVersion + '.json');
     const files = { 'config.json': JSON.stringify(raw) };
-    for (const id of scenarios) {
-      const entry = Object.entries(mapIndex.paths ?? {}).find(([, row]) => row[0] === 'world_map' + id && mapIndex.types?.[row[1]] === 'cc.JsonAsset');
-      if (!entry) throw new Error('远程地图索引缺少场景 ' + id);
+    for (const scenario of scenarios) {
+      const entry = Object.entries(mapIndex.paths ?? {}).find(([, row]) => row[0] === scenario.map && mapIndex.types?.[row[1]] === 'cc.JsonAsset');
+      if (!entry) throw new Error('远程地图索引缺少场景 ' + scenario.id + '（' + scenario.map + '）');
       const map = await getJson(importUrl('world_map', mapIndex, Number(entry[0])), 64 * 1024 * 1024);
-      validateMap(map, tables, id);
-      files['world_map' + id + '.json'] = JSON.stringify(map);
+      validateMap(map, tables, scenario.id);
+      files[scenario.map + '.json'] = JSON.stringify(map);
     }
     ensureActive();
     const generation = digest(JSON.stringify([policy.appVersion, configVersion, mapVersion])).slice(0, 16) + '-' + randomUUID();
@@ -175,7 +188,8 @@ export function createResourceUpdater({ root = resourceDirectory(), policy, fetc
     fs.mkdirSync(stage, { recursive: true });
     try {
       for (const [file, contents] of Object.entries(files)) fs.writeFileSync(path.join(stage, file), contents);
-      const metadata = { generation, appVersion: policy.appVersion, version: manifest.version, configVersion, mapVersion, scenarios,
+      const metadata = { generation, appVersion: policy.appVersion, version: manifest.version, configVersion, mapVersion,
+        scenarios: scenarios.map(row => row.id),
         bundleVersions: manifest.bundleVers, activatedAt: new Date(now()).toISOString(),
         checksums: Object.fromEntries(Object.entries(files).map(([file, contents]) => [file, digest(contents)])) };
       fs.writeFileSync(pointer, JSON.stringify(metadata));

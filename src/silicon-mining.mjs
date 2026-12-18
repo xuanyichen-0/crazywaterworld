@@ -29,7 +29,7 @@ function ownSlot(snapshot, id) {
 }
 // 游戏按舰队实际位置和任务判定能否采矿；开启原生城战委任的舰队也可能在主城待命。
 const idle = fleet => fleet?.state === 1 && !fleet.curGridIdx && !fleet.targetGridIdx && !fleet.treasureLootUid && !fleet.chipWar?.rewardTs;
-const canStartRepair = fleet => idle(fleet) && !fleet.autoFight?.isOn;
+const canStartRepair = fleet => idle(fleet);
 
 function quantity(value) {
   if (integer(value)) return value;

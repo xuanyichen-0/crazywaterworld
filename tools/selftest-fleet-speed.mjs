@@ -251,7 +251,7 @@ await test('不同队伍、维修和派遣的每日预算独立计数',async()=>
 });
 await test('维修按剩余分钟进位与累计阶梯费率，缺失累计分钟按最高档',async()=>{
   const f=fixture();assert.equal(repairDiamondCost(f.config,2,59),21);assert.equal(repairDiamondCost(f.config,2,60),22);assert.equal(repairDiamondCost(f.config,2),40);
-  f.repair();f.settings.fleetSpeed.fleets[0].repairSmartSave=false;f.state.fleets[0].repairing.endTs=f.now()+61;const p=await f.plan();assert.equal(p.actions[0].cost,40);
+  f.repair();Object.assign(f.settings.fleetSpeed.fleets[0],{repairSmartSave:false,repairSkipSeconds:0});f.state.fleets[0].repairing.endTs=f.now()+100;const p=await f.plan();assert.equal(p.actions[0].cost,40);
   watchFleetSpeed(f.client);f.client.emit('message',{name:'SCSpeedUp',body:{data:[{type:4,minutes:60}]}});assert.equal((await f.plan()).actions[0].cost,22);
   f.client.serverClockOffsetMs+=86400000;assert.equal(watchFleetSpeed(f.client).minutes(),null);
 });

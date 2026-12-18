@@ -29,6 +29,24 @@ export function stagePanel() {
       </CardContent>
     </Card>
     <Card>
+      <CardHeader><CardTitle className="title-with-help">轮换挑战<HelpTip title="轮换挑战">挑战前选择主线推关或试炼副本；按顺序为每套已保存阵容设置单轮次数，可重复 1–10 轮。每场战斗结束后恢复挑战前的游戏阵容，全部结束后自动停止。最多 8 套、每套 1–500 次、每轮合计不超过 500 次；与手动挑战共用账号操作队列，不能同时运行。</HelpTip><span id="rotation-view" className="heading-status" role="status" aria-live="polite">未同步</span></CardTitle></CardHeader>
+      <CardContent>
+        <div className="bar">
+          <label className="choice-field"><span>挑战模式</span><NativeSelect id="rotation-mode" size="sm"><option value="mainline">主线推关</option><option value="trial">试炼副本</option></NativeSelect></label>
+          <label id="rotation-raid-field" className="choice-field hidden"><span>试炼副本</span><NativeSelect id="rotation-raid" size="sm"><option value="">请选择试炼副本</option></NativeSelect></label>
+          <label className="choice-field"><span>挑战轮次</span><Input id="rotation-rounds" aria-label="轮换挑战轮次" className="w-20" type="number" min="1" max="10" step="1" defaultValue="1" /></label>
+          <span id="rotation-total" className="dim" role="status" />
+        </div>
+        <div id="rotation-steps" className="grid gap-2" aria-label="轮换阵容与次数" />
+        <div className="bar">
+          <Button id="rotation-add" variant="outline" size="sm">添加阵容</Button>
+          <Button id="rotation-start" disabled>一键开启轮换挑战</Button>
+          <Button id="rotation-stop" variant="outline" disabled>停止轮换</Button>
+        </div>
+        <div id="rotation-progress" className="dim" role="status" aria-live="polite" />
+      </CardContent>
+    </Card>
+    <Card>
       <CardHeader><CardTitle className="title-with-help">试炼副本<HelpTip title="试炼副本">“挑战一次”只挑战下一关；“开始连续挑战”由你手动开始，达到本页设置的失败停止次数后停止。手动参数与挂机配置独立，扫荡次数另计。</HelpTip></CardTitle><CardAction className="row-span-1 self-center"><Button id="trial-refresh" variant="outline" size="sm">刷新试炼进度</Button></CardAction></CardHeader>
       <CardContent>
         <div id="trial-view" className="progression-view" aria-live="polite" />

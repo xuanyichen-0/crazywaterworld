@@ -1,0 +1,40 @@
+[Unit]
+Description=Crazy Water World 多用户网关
+Documentation=file:///opt/crazywaterworld/hub/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cw
+Group=cw
+WorkingDirectory=/opt/crazywaterworld
+ExecStart=/usr/bin/node hub/main.mjs
+# 网关自身退出时，它的子实例会被 shutdown 钩子清理；
+# 这里 kill 整个 cgroup 兜底，避免实例变孤儿进程占端口。
+KillMode=control-group
+KillSignal=SIGTERM
+TimeoutStopSec=30
+Restart=always
+RestartSec=5
+# 挂机是长跑服务，给足文件句柄
+LimitNOFILE=65535
+
+Environment=NODE_ENV=production
+Environment=CW_HUB_HOST=127.0.0.1
+Environment=CW_HUB_PORT=8080
+Environment=CW_HUB_SECURE_COOKIE=1
+
+# 基本加固
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/crazywaterworld/data-users /opt/crazywaterworld/logs-users /opt/crazywaterworld/hub
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=cw-hub
+
+[Install]
+WantedBy=multi-user.target

@@ -47,7 +47,8 @@ export async function readFleetFormations(client, config, player) {
     const saved = (formation?.heroPositions?.length ?? 0) > 0;
     const existing = (formation?.heroPositions ?? []).map(p => ({ heroId: p.heroId, name: names.get(p.heroId) ?? p.heroId, x: p.pos?.x, y: p.pos?.y }));
     const reason = saved ? '已有编队' : formation && (formation.presetId !== defaultPreset || toNumber(formation.petUid ?? 0) !== 0) ? '已有自定义阵型或海兽'
-      : fleet && (fleet.state !== 1 || fleet.autoFight?.isOn || fleet.treasureLootUid || fleet.chipWar?.rewardTs) ? '舰队正在执行其他任务'
+      // autoFight.isOn 是自动战斗偏好开关，空闲舰队同样为 true，不能视作占用。
+      : fleet && (fleet.state !== 1 || fleet.curGridIdx > 0 || fleet.treasureLootUid || fleet.chipWar?.rewardTs) ? '舰队正在执行其他任务'
       : !capacity ? '尚未解锁编队位置' : !heroes.length ? '没有可编入的闲置英雄' : '';
     const number = b.buildingId.match(/^(\d+)/)?.[1];
     const name = number ? '远征舰队 ' + number + ' 队' : '远征舰队';

@@ -10,7 +10,7 @@ import { weekChipProgress } from './week-chip.mjs';
 const rows=(c,n)=>c?.tables?.[n]?.data??[];
 const valid=n=>Number.isSafeInteger(n)&&n>=0;
 const text=n=>valid(n)?n.toLocaleString('zh-CN'):'未同步';
-const weekTables={1:'WeekPassPeriodCfg',2:'WeekChargePeriodCfg',3:'WeekHeroStarPeriodCfg',4:'WeekLotteryPeriodCfg',5:'WeekOrderPeriodCfg',6:'WeekChipPeriodCfg',7:'WeekUniquePeriodCfg'};
+const weekTables={1:'WeekPassPeriodCfg',2:'WeekChargePeriodCfg',3:'WeekHeroStarPeriodCfg',4:'WeekLotteryPeriodCfg',5:'WeekOrderPeriodCfg',6:'WeekChipPeriodCfg',7:'WeekUniquePeriodCfg',8:'WeekSupplyPeriodCfg'};
 const ranking=n=>valid(n)?n>0?'第 '+n+' 名':'未上榜':'未同步';
 const stateAt=(start,end,time)=>valid(start)&&valid(end)&&end>start?time<start?'未开始':time<end?'进行中':'已结束':'未同步';
 
@@ -24,7 +24,7 @@ export function activityRewardState(tiers,isEligible,isClaimed){
 }
 export function activityPeriodName(config,event){
  const cfg=rows(config,weekTables[event.type]).find(r=>r.periodId===event.period);
- return cfg?.activeName||cfg?.activityName||weekActivityNames[event.type]||'周活动 '+event.type;
+ return cfg?.activeName||cfg?.activityName||cfg?.name||weekActivityNames[event.type]||'周活动 '+event.type;
 }
 
 export async function readActivityStatistics(client,config,player,ledger,settings){

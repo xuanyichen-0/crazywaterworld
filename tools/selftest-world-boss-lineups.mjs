@@ -96,7 +96,7 @@ try {
   });
 
   await test('任何目标缺失、阵型未解锁、英雄不存在或重复占用均在写入前拒绝', async () => {
-    for (const mode of ['missing', 'locked', 'hero', 'occupied', 'duplicate', 'busy', 'autoFight']) {
+    for (const mode of ['missing', 'locked', 'hero', 'occupied', 'duplicate', 'busy']) {
       const f = fixture(), preset = f.settings.lineups.presets[1];
       if (mode === 'missing') f.settings.lineups.presets.pop();
       if (mode === 'locked') preset.formation.presetId = 7;
@@ -104,10 +104,16 @@ try {
       if (mode === 'occupied') preset.formation.heroPositions[0].heroId = 'a';
       if (mode === 'duplicate') preset.formation.heroPositions[0].heroId = 'c';
       if (mode === 'busy') f.fleets[1].state = 2;
-      if (mode === 'autoFight') f.fleets[1].autoFight = { isOn: true };
       await assert.rejects(f.prepare());
       assert.deepEqual(f.writes, [], mode); assert.deepEqual(f.ledger.keyRecords(), {}, mode);
     }
+  });
+
+  await test('autoFight 只是偏好开关，不阻止空闲舰队换阵', async () => {
+    const f = fixture();
+    f.fleets[1].autoFight = { isOn: true };
+    assert.equal((await f.prepare()).length, 2);
+    assert.equal(f.writes.length, 2);
   });
 
   await test('无预设不读取或换阵；阵容相同不创建恢复记录', async () => {

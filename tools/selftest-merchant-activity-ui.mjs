@@ -394,8 +394,9 @@ await test('不完整目录不覆盖记忆选择，加载中主动改选仍以�
     f.state.respond = request => request.route === '/api/activities' ? live.promise : undefined;
     const pending = f.api.refresh();
     await flushAsync();
-    assert.equal(f.node('activity-tabs').querySelector('[aria-selected=true]'), null);
-    assert.equal(f.node('activity-panel').hidden, true);
+    // 在线福利是常驻入口，目录同步期间仍可见，因此退回到该项而不是完全清空面板。
+    assert.equal(f.node('activity-tabs').querySelector('[aria-selected=true]').dataset.activity, 'onlineWelfare');
+    assert.equal(f.node('activity-panel').hidden, false);
     if (changeSelection) f.api.selectHero();
     live.resolve(f.activities); await pending;
     assert.equal(f.node('activity-tabs').querySelector('[aria-selected=true]').dataset.activity,
@@ -889,8 +890,9 @@ await test('未开放配置入口默认收起，展开后可编辑且按账号�
       assert(!tabs.querySelector('.activity-current-tabs').querySelector('[data-activity=' + id + ']'));
     }
     assert(!f.api.rows().some(row => ['fish', 'vip'].includes(row.id)));
-    assert.equal(tabs.querySelector('[aria-selected=true]'), null);
-    assert.equal(f.node('activity-panel').hidden, true);
+    // 常驻的在线福利始终可见，未开放配置入口仍须保持收起。
+    assert.equal(tabs.querySelector('[aria-selected=true]').dataset.activity, 'onlineWelfare');
+    assert.equal(f.node('activity-panel').hidden, false);
     toggle.onclick();
     tabs.querySelector('[data-activity=hero-raid]').onclick();
     assert.equal(f.heroControls().length, 6);
@@ -898,7 +900,7 @@ await test('未开放配置入口默认收起，展开后可编辑且按账号�
     assert.equal(f.heroSaved.get('merchant-a').settings.enabled, true);
     tabs.querySelector('[data-activity-group=upcoming]').onclick();
     assert.equal(tabs.querySelector('#activity-group-upcoming').hidden, true);
-    assert.equal(tabs.querySelector('[aria-selected=true]'), null);
+    assert.equal(tabs.querySelector('[aria-selected=true]').dataset.activity, 'onlineWelfare');
     assert(!f.state.calls.some(call => call.route === '/api/activities/run'));
   }
 });

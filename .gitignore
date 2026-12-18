@@ -17,3 +17,19 @@ certificates/
 *.log
 .planning/
 .impeccable/
+
+# 多用户网关：用户表、会话、各用户的数据与日志一律不入库
+hub/users.json
+hub/sessions.json
+hub/bin/
+data-users/
+logs-users/
+logs-hub/
+
+# 批量创建账号时生成的初始密码清单（勿入库）
+hub/new-users-*.txt
+hub/password-reset-*.txt
+
+# 用户表历史备份（含 salt/hash）与自动重连修复时的账号数据快照
+hub/users.json.bak*
+hub/backup-*/

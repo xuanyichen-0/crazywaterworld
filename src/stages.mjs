@@ -8,11 +8,16 @@ export function stageFailureLimit(value = 3) {
 }
 
 export async function runStages(client, player, config, {
-  maxFailures = 3, maxWins = Infinity, allowMutate = false, onStep = () => {}, onBattle = () => {},
+  maxFailures = 3, maxWins = Infinity, maxBattles = Infinity, allowMutate = false, onStep = () => {}, onBattle = () => {},
   signal, wait = sleep, beforeBattle, schedule = work => work(),
   executeBattle = work => work(), enabled = () => true, onLineupPhase,
 } = {}) {
   maxFailures = stageFailureLimit(maxFailures);
+  if (maxBattles !== Infinity) {
+    const count = Number(maxBattles);
+    if (!Number.isSafeInteger(count) || count < 1) throw new Error('挑战次数需要填写正整数');
+    maxBattles = count;
+  }
   const rows = config?.tables?.StageCfg?.data;
   if (!Array.isArray(rows) || !rows.length) throw new Error('缺少 StageCfg，无法核对关卡等级要求');
   let stage;
@@ -21,6 +26,7 @@ export async function runStages(client, player, config, {
   for (;;) {
     signal?.throwIfAborted();
     if (wins >= maxWins) return { wins, reachedLimit: true, reason: `本次已通过 ${wins} 关` };
+    if (wins + failures >= maxBattles) return { wins, reachedLimit: true, reason: `本次已完成 ${wins + failures} 次挑战` };
     const result = await schedule(async () => {
       signal?.throwIfAborted();
       if (!enabled() || client.connected === false) throw new Error('账号状态已变化，主线推关已停止');

@@ -195,8 +195,7 @@ await test('过期的未知情报仍须完整事件和同队空闲证据；迟�
   assert.deepEqual(settle(l, [fleet], { events: [], readStartedAt: reservedAt + 15 * 60_000 - 1 }), []);
   for (const fleets of [[], [home('1远征船')], [fleet, fleet], [{ ...fleet, state: 2 }],
     [{ ...fleet, curGridIdx: undefined }], [{ ...fleet, targetGridIdx: 999 }],
-    [{ ...fleet, targetCityId: 5 }], [{ ...fleet, repairing: { endTs: now + 1 } }],
-    [{ ...fleet, autoFight: { isOn: true } }]]) {
+    [{ ...fleet, targetCityId: 5 }], [{ ...fleet, repairing: { endTs: now + 1 } }]]) {
     assert.deepEqual(settle(l, fleets, { events: [] }), []);
   }
   for (const events of [null, radarEvents({ events: [], fixedEvent: { ...radar, state: 2 } }),
@@ -206,6 +205,12 @@ await test('过期的未知情报仍须完整事件和同队空闲证据；迟�
   assert.deepEqual(settle(l, [fleet], { events: [], baseline: { [key]: { id: 'old', confirmed: false } } }), []);
   assert(l.keyRecords()[key].details.active);
   assert.equal(settle(l, [fleet], { events: [], readStartedAt: reservedAt + 15 * 60_000 }).length, 1);
+  // 实测 MyFleetsResponse：空闲舰队同样返回 autoFight.isOn=true，
+  // 它只是自动战斗偏好开关，不能当作「舰队仍在执行」的证据，否则占用永不释放。
+  const af = make();
+  add(af, key, { kind: 'radarSend', buildingId: id, eventKey: fk, active: true }, false);
+  assert.equal(settle(af, [{ ...fleet, autoFight: { isOn: true } }],
+    { events: [], readStartedAt: af.reservationTime(key) + 15 * 60_000 }).length, 1);
 });
 await test('联盟情报自动处理可用已解锁舰队处理新目标，原目标和未确认耗材继续预留', async () => {
   const f = pirateAdvanceFixture(), id = f.fleet.buildingId;

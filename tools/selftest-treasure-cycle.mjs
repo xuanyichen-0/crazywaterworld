@@ -3,16 +3,18 @@ import os from 'node:os';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { defaultSettings, validateSettings, createUsageLedger, loadAutomationSettings, exportAutomationSettings, importAutomationSettings } from '../src/automation-settings.mjs';
-import { readTreasureLoot, planTreasureLoot, runTreasureLoot, treasureDispatchKey, treasureRepairKey } from '../src/treasure-loot.mjs';
-import { readCityWar, planCityWar } from '../src/city-war.mjs';
-import { readGuildMembers } from '../src/guild.mjs';
-import { runLoop } from '../src/loop.mjs';
-import { treasureCycleFixture, treasureCycleSettings } from './fixtures/treasure-cycle.mjs';
 
 const parent = path.join(os.tmpdir(),'cw-treasure-cycle-test-runs');
 fs.mkdirSync(parent, { recursive: true });
 const directory = fs.mkdtempSync(path.join(parent, 'run-')), results = [];
+process.env.CW_DATA_DIR = directory;
+// 项目模块必须等隔离目录写入环境后再加载，否则 accounts.mjs 会缓存真实 data/ 目录。
+const { defaultSettings, validateSettings, createUsageLedger, loadAutomationSettings, exportAutomationSettings, importAutomationSettings } = await import('../src/automation-settings.mjs');
+const { readTreasureLoot, planTreasureLoot, runTreasureLoot, treasureDispatchKey, treasureRepairKey } = await import('../src/treasure-loot.mjs');
+const { readCityWar, planCityWar } = await import('../src/city-war.mjs');
+const { readGuildMembers } = await import('../src/guild.mjs');
+const { runLoop } = await import('../src/loop.mjs');
+const { treasureCycleFixture, treasureCycleSettings } = await import('./fixtures/treasure-cycle.mjs');
 let sequence = 0;
 const ledger = (options = {}) => createUsageLedger('虚构巨轮账号', { file: path.join(directory, 'ledger-' + (++sequence) + '.json'), ...options });
 const read = (f, s) => readTreasureLoot(f.client, f.protocol, f.config, f.player, { preferences: s.treasure });

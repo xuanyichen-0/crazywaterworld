@@ -50,6 +50,7 @@ export const automationTasks = [
   ['festivalActive', '联动活动活跃档位奖励', '限时活动', false],
   ['festivalGifts', '联动活动每日免费礼包', '限时活动', false],
   ['snowballFree', '走江踏浪免费礼包与通行证奖励', '限时活动', false],
+  ['snowballPlay', '走江踏浪自动求解', '限时活动', false],
   ['weekLotterySpin', '周抽奖使用周转盘币（每轮最多 10 次）', '周期活动', false],
   ['weekCharge', '累计充值已达标奖励', '周期活动', false],
   ['weekChipFree', '芯片活动免费礼包', '周期活动', false],
@@ -57,6 +58,7 @@ export const automationTasks = [
   ['weekOrderFinal', '不差钱商人最终奖励', '周期活动', false],
   ['weekOrderSubmit', '不差钱商人自动完成订单', '周期活动', false],
   ['vipDaily', 'VIP 每日免费奖励', '领奖', false],
+  ['onlineWelfare', '领取在线福利', '领奖', true],
   ['campaignReports', '战报奖励（海盗战斗等）', '领奖', false],
   ['openRankRewards', '开服冲榜积分奖励', '领奖', false],
   ['pirateRankRewards', '剿匪榜达标奖励', '领奖', false],
@@ -120,6 +122,15 @@ export const automationTasks = [
   ['adSpeedUpBuilding', '建筑升级广告加速', '海面', false],
   ['adSpeedUpMuseum', '博物馆展柜广告加速', '海面', false],
   ['denyOrder', '拒单重刷', '海面', false],
+  // 家园工坊：解锁与合并为零体力动作；交单会消耗棋盘材料，单独开关。
+  ['homelandUnlock', '家园工坊解锁蛛网格（同款拖拽）', '家园', false],
+  ['homelandMerge', '家园工坊自动合并', '家园', false],
+  ['homelandChest', '家园工坊拾取宝箱并存入物品栏（零体力）', '家园', true],
+  ['homelandOrder', '家园工坊自动交单（消耗棋盘材料）', '家园', true],
+  ['homelandAuto', '家园工坊最高收益订单挂机（自动耗体力合成并交单）', '家园', false],
+  ['homelandStamina', '家园工坊每日免费体力（看广告）', '家园', true],
+  ['expedition', '远征副本自动化（扫荡 / 挑战 / 领奖）', '挑战', false],
+  ['supplyAuto', '英雄补给自动化（生产 / 合成 / 穿戴）', '英雄', false],
 ].map(([key, label, group, initial]) => ({ key, label, group, initial }));
 
 export function taskSettings(saved = {}) {

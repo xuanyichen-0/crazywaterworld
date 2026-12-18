@@ -1,6 +1,8 @@
 import { toNumber } from './client.mjs';
 import { uidText, wireUid } from './hero-equipment.mjs';
 import { filterOpponentsByPower } from './opponent-power.mjs';
+import { getConfig } from './config.mjs';
+import { goodsRubyPrice } from './goods-purchase.mjs';
 
 const busy = new WeakSet();
 const attempted = new WeakMap();
@@ -18,6 +20,132 @@ function arenaUsage(records, prefix, total) {
     }
   }
   return { challenges, sweeps, unknown: Math.max(0, total - challenges - sweeps), waiting };
+}
+
+
+// ---- 竞技场挑战券自动购买 -----------------------------------------------------
+// 点击挑战券数量可看到购买入口。实测接口是通用购买，但 **itemId 必须留空**，
+// 只靠 resource=5（ARENA_POINT）定位资源：
+//   CommonBuyGoodsRequest{goods:[{resource:5, num:1}]}
+// → reward.asset[0] = {type:1, id:'ARENA_POINT', num:1}，钻石 -50。
+// 传 itemId:'ARENA_POINT' 会被服务端判 invalid item（试过 resource 0~8 全部失败）。
+export const ARENA_TICKET_RES = 5;
+export const ARENA_TICKET_ID = 'ARENA_POINT';
+const ARENA_TICKET_BUDGET = 'arenaTicketBuys';
+const buyCooldown = new WeakMap();
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function arenaConfig() {
+  try { return getConfig({ allowStale: true }); } catch { return null; }
+}
+
+// 单张挑战券的钻石价格（ItemPriceCfg.ARENA_POINT.rubyPrice，当前 50）。
+export function arenaTicketPrice(config = arenaConfig()) {
+  return goodsRubyPrice(config, ARENA_TICKET_ID);
+}
+
+async function readArenaWallet(client, timeout) {
+  const reply = await client.request('AllResourceRequest', {}, 'AllResourceResponse', timeout);
+  const list = Array.isArray(reply?.list) ? reply.list : [];
+  const pick = res => {
+    const row = list.find(item => Number(item?.res) === res);
+    return row ? toNumber(row.amount) : null;
+  };
+  return { tickets: pick(ARENA_TICKET_RES), ruby: pick(4) };
+}
+
+// 判断该不该买：开关、每日额度、冷却、钻石余额、单价都必须过。
+function canBuyTicket(client, { settings, ledger, ruby, price }) {
+  const options = settings?.arena;
+  if (!options?.buyTicket) return { ok: false, reason: '未开启挑战券自动购买' };
+  const limit = Math.max(0, Math.trunc(Number(options.buyTicketLimit) || 0));
+  if (!(limit > 0)) return { ok: false, reason: '每日自动购买上限为 0' };
+  const used = Number(ledger?.snapshot?.().counters?.[ARENA_TICKET_BUDGET] ?? 0);
+  if (used >= limit) return { ok: false, reason: `今日已买 ${used} 张，达到上限 ${limit}` };
+  if (!price) return { ok: false, reason: '缺少挑战券价格配置（ItemPriceCfg）' };
+  if (!(ruby >= price)) return { ok: false, reason: `钻石不足：买 1 张需 ${price} 钻，当前 ${ruby}` };
+  const pending = buyCooldown.get(client);
+  if (pending && Date.now() - pending.at < 60_000) return { ok: false, reason: '刚买过挑战券，等待到账（1 分钟内不重复购买）' };
+  return { ok: true, limit, used, price };
+}
+
+export async function buyArenaTicket(client, { count = 1, timeout = 12000, ledger = null, settings = null, uniqueKey } = {}) {
+  if (!client?.request) return { ok: false, skipped: true, reason: '客户端不可用' };
+  const tickets = Math.max(1, Math.min(5, Math.trunc(Number(count) || 1)));
+  const price = arenaTicketPrice();
+  let before;
+  try {
+    before = await readArenaWallet(client, timeout);
+  } catch (error) {
+    return { ok: false, skipped: true, reason: '读取挑战券/钻石余额失败：' + error.message };
+  }
+  if (!Number.isSafeInteger(before.tickets) || before.tickets < 0) return { ok: false, skipped: true, reason: '未能确认挑战券余额' };
+  if (!Number.isSafeInteger(before.ruby) || before.ruby < 0) return { ok: false, skipped: true, reason: '未能确认钻石余额' };
+  const gate = canBuyTicket(client, { settings, ledger, ruby: before.ruby, price });
+  if (!gate.ok) return { ok: false, skipped: true, reason: gate.reason };
+  const cost = price * tickets;
+  if (before.ruby < cost) return { ok: false, skipped: true, reason: `钻石不足：买 ${tickets} 张需 ${cost} 钻，当前 ${before.ruby}` };
+  let reply;
+  try {
+    reply = await client.request('CommonBuyGoodsRequest', { goods: [{ resource: ARENA_TICKET_RES, num: tickets }] },
+      'CommonBuyGoodsResponse', timeout);
+  } catch (error) {
+    return { ok: false, reason: '购买挑战券被拒绝：' + error.message, raw: String(error?.message ?? error), notSent: error?.notSent === true };
+  }
+  // 回执必须包含挑战券，否则视为未确认（不可当成成功再买一次）
+  const assets = Array.isArray(reply?.reward?.asset) ? reply.reward.asset : [];
+  const gainedAsset = assets.find(row => row?.id === ARENA_TICKET_ID);
+  const gained = gainedAsset ? toNumber(gainedAsset.num) : NaN;
+  if (!Number.isSafeInteger(gained) || gained < tickets) {
+    buyCooldown.set(client, { at: Date.now() });
+    return { ok: false, pending: true, reason: `已发送购买请求，回执只确认 ${Number.isFinite(gained) ? gained : 0} 张（期望 ${tickets}），等待服务端刷新`, before };
+  }
+  await wait(400);
+  let after = null;
+  try {
+    after = await readArenaWallet(client, timeout);
+  } catch { /* 资源刷新失败不影响已确认的购买 */ }
+  const spent = after && before.ruby != null && after.ruby != null ? before.ruby - after.ruby : cost;
+  if (after && Number.isSafeInteger(after.tickets) && after.tickets <= before.tickets) {
+    buyCooldown.set(client, { at: Date.now() });
+    return { ok: true, count: gained, spent: spent > 0 ? spent : cost, price, before, after, pending: true,
+      note: `已花 ${spent > 0 ? spent : cost} 钻买 ${gained} 张挑战券，资源列表还没刷新` };
+  }
+  return { ok: true, count: gained, spent: spent > 0 ? spent : cost, price, cost, before, after,
+    note: `已花 ${spent > 0 ? spent : cost} 钻买 ${gained} 张挑战券（现有 ${after?.tickets ?? before.tickets + gained} 张）` };
+}
+
+// evaluateArena 里生成「补买 1 张挑战券」的动作；付费动作必须带 RUBY 成本，
+// 由日常策略在未开 allowPaid 时统一拦下。
+export function planTicketPurchase({ settings, ledger, info, reset, resources, client = null }) {
+  const options = settings?.arena;
+  if (!options?.buyTicket) return { reason: '未开启自动购买' };
+  const limit = Math.max(0, Math.trunc(Number(options.buyTicketLimit) || 0));
+  if (!(limit > 0)) return { reason: '每日自动购买上限为 0' };
+  const used = Math.max(0, Number(ledger?.snapshot?.().counters?.[ARENA_TICKET_BUDGET] ?? 0));
+  if (used >= limit) return { reason: `今日已买 ${used} 张（上限 ${limit}）` };
+  const pending = client && buyCooldown.get(client);
+  if (pending && Date.now() - pending.at < 60_000) return { reason: '刚买过挑战券，等待到账（1 分钟内不重复购买）' };
+  const price = arenaTicketPrice();
+  if (!price) return { reason: '缺少挑战券价格配置（ItemPriceCfg）' };
+  const ruby = toNumber(resources?.list?.find(row => Number(row?.res) === 4)?.amount ?? NaN);
+  if (!Number.isSafeInteger(ruby) || ruby < 0) return { reason: '未能确认钻石余额' };
+  if (ruby < price) return { reason: `钻石不足（需 ${price} 钻，当前 ${ruby}）` };
+  const selfId = uidText(info?.myself?.id);
+  if (!selfId) return { reason: '尚未取得玩家标识' };
+  const key = `arena-ticket-buy:${selfId}:${reset}:${used + 1}`;
+  if (ledger?.hasKey?.(key)) return { reason: '本次补买已提交，等待到账' };
+  return {
+    action: {
+      request: 'CommonBuyGoodsRequest', response: 'CommonBuyGoodsResponse',
+      body: { goods: [{ resource: ARENA_TICKET_RES, num: 1 }] },
+      costs: [{ id: 'RUBY', num: price }],
+      counters: { [ARENA_TICKET_BUDGET]: 1 },
+      cost: `钻石 ×${price}`,
+      note: `挑战券用尽，自动购买 1 张（${price} 钻）`,
+      arenaBuyTicket: true, arenaKey: key, arenaReset: reset,
+    },
+  };
 }
 
 function evaluateArena({ task, probe, dailyResetTime, client, now, settings, ledger }) {
@@ -42,9 +170,18 @@ function evaluateArena({ task, probe, dailyResetTime, client, now, settings, led
   if (usage.unknown >= challengesLeft + sweepsLeft) return { usage, status: 'done', reason: '已达到竞技场每日战斗次数上限' };
   if ((usage.waiting && (options || ledger)) || (previous?.reset === reset && info.dailyChallengeTimes < previous.confirmedTimes)
     || task.progress > info.dailyChallengeTimes) return { usage, status: 'waiting', reason: '等待竞技场挑战次数更新' };
-  const tickets = toNumber(probe('AllResourceRequest')?.list?.find(row => row.res === 5)?.amount ?? NaN);
+  const resources = probe('AllResourceRequest');
+  const tickets = toNumber(resources?.list?.find(row => row.res === ARENA_TICKET_RES)?.amount ?? NaN);
   if (!Number.isSafeInteger(tickets) || tickets < 0) return { usage, status: 'waiting', reason: '未能确认挑战券余额' };
-  if (tickets === 0) return { usage, status: 'waiting', reason: '等待挑战券恢复，回券后继续剩余场次' };
+  // 券用尽：先看能不能补买一张（开关 + 每日额度 + 钻石 + 价格），能买就交一个付费动作；
+  // 不能买就维持原来的等待回券。
+  if (tickets === 0) {
+    const buy = planTicketPurchase({ settings, ledger, info, reset, resources, client });
+    if (buy.action) return { usage, status: 'ready', actions: [buy.action] };
+    // 开关关着就维持原提示；开着但买不了（额度/钻石/冷却）才解释原因。
+    if (options?.buyTicket && buy.reason) return { usage, status: 'waiting', reason: `挑战券不足：${buy.reason}` };
+    return { usage, status: 'waiting', reason: '等待挑战券恢复，回券后继续剩余场次' };
+  }
   const self = info?.myself;
   if (!selfId || !Number.isSafeInteger(self.rankNo) || self.rankNo < 1 || !Array.isArray(info.challenges)) {
     return { usage, status: 'waiting', reason: '尚未取得竞技场排名或对手名单' };
@@ -102,10 +239,35 @@ export async function readArena(client, getSettings, timeout, ledger) {
   return { plan, info, task, tickets: Number.isSafeInteger(tickets) ? tickets : null };
 }
 
+// 补买挑战券：动作由 evaluateArena 生成，这里负责发送、回执校验与额度记账。
+async function runBuyArenaTicket({ client, protocol, action, timeout, allowAction, getSettings, performWrite }) {
+  if (!protocol.CommonBuyGoodsRequest || !protocol.CommonBuyGoodsResponse) throw new Error('缺少通用购买协议定义');
+  if (!allowAction(1005, action)) return skipped('竞技场挑战已关闭');
+  const settings = getSettings();
+  const limit = Math.max(0, Math.trunc(Number(settings?.arena?.buyTicketLimit) || 0));
+  if (!(limit > 0)) return skipped('挑战券自动购买上限为 0');
+  if (!arenaTicketPrice()) return skipped('缺少挑战券价格配置（ItemPriceCfg）');
+  // 额度与钻石预算已由日常守卫（guard.before / budgetPreview）按 action.counters、action.costs 记账，
+  // 这里只做发送与回执校验，绝不重复 reserve，否则每日上限会被双倍消耗。
+  const body = await performWrite(() => client.request('CommonBuyGoodsRequest', action.body, 'CommonBuyGoodsResponse', timeout));
+  const assets = Array.isArray(body?.reward?.asset) ? body.reward.asset : [];
+  const got = assets.find(row => row?.id === ARENA_TICKET_ID);
+  if (!got || toNumber(got.num) < 1) {
+    buyCooldown.set(client, { at: Date.now() });
+    throw new Error('购买回执未确认挑战券到账，已暂停 1 分钟内重复购买');
+  }
+  // 买到后 60 秒内不再买，等资源列表刷新，避免读不到新券时连扣钻石。
+  buyCooldown.set(client, { at: Date.now() });
+  return { body, bought: toNumber(got.num) };
+}
+
 async function runArena({ client, protocol, action, timeout, allowAction, ledger, getSettings = () => null, performWrite = write => write() }) {
   if (busy.has(client)) return skipped('正在核对上一场竞技场挑战');
   busy.add(client);
   try {
+    if (action.arenaBuyTicket) {
+      return await runBuyArenaTicket({ client, protocol, action, timeout, allowAction, getSettings, performWrite });
+    }
     const request = name => client.request(name + 'Request', {}, name + 'Response', timeout);
     const { info, plan: fresh } = await readArena(client, getSettings, timeout, ledger);
     const current = fresh.actions?.[0];

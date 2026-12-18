@@ -76,8 +76,9 @@ try {
           if (name === 'SendChatRequest') {
             const message = msg(text, 1790000000, session.player);
             if (emoji) message.content = { type: 2, attachment: { emoji: received } };
-            if (body.channel === 2) client.emit('message', { name: 'SCBatchChatReceive', body: { messages: [{ channel: 2, message }] } });
-            else live(client, body.channel, message);
+            const wire = body.channel?.type ?? body.channel;
+            if (wire === 2) client.emit('message', { name: 'SCBatchChatReceive', body: { messages: [{ channel: 2, message }] } });
+            else live(client, wire, message);
           }
           else {
             const recipient = contacts.find(p => p.playerId === exactAutomationId(body.peerPlayerId));
@@ -108,8 +109,8 @@ try {
           return { peer, records: [record, { side: 1, type: 2, emoji: 1001, timestamp: 1730000001 }] };
         }
         assert.equal(name, 'ChatRecordRequest');
-        if (body.channel === 2) return { message: [system, msg('集合地点在港口')] };
-        assert.equal(body.channel, 1);
+        if (body.channel?.type === 2) return { message: [system, msg('集合地点在港口')] };
+        assert.equal(body.channel?.type, 1);
         const first = msg(id + ' 的历史消息');
         if (calls.filter(([who, what]) => who === id && what === name).length === 1) {
           live(client, 1, first); // Also present in the reply.
@@ -141,14 +142,14 @@ try {
   let result = await sendApi('chat-a', { confirm: true, channel: 'world', text: '世界频道问候' });
   assert.equal(result.status, 200);
   assert.deepEqual(calls.at(-1).slice(0, 2), ['chat-a', 'SendChatRequest']);
-  assert.deepEqual(calls.at(-1)[2], { channel: 1, content: { type: 1, text: '世界频道问候', attachment: {} } });
+  assert.deepEqual(calls.at(-1)[2], { channel: { type: 1 }, content: { type: 1, text: '世界频道问候', attachment: {} } });
   result = await sendApi('chat-a', { confirm: true, channel: 'private', peer: peer.playerId, text: '私聊问候' });
   assert.equal(result.status, 200);
   assert.equal(calls.at(-1)[1], 'PrivateChatSendRequest');
   assert.equal(exactAutomationId(calls.at(-1)[2].peerPlayerId), peer.playerId);
   result = await sendApi('chat-a', { confirm: true, channel: 'guild', text: '联盟集合' });
   assert.equal(result.status, 200);
-  assert.equal(calls.at(-1)[2].channel, 2);
+  assert.equal(calls.at(-1)[2].channel?.type, 2);
   result = await sendApi('chat-a', { confirm: true, channel: 'system', text: '不应发送' });
   assert.equal(result.status, 400);
   assert.match(result.value.error, /系统频道/);
@@ -174,7 +175,7 @@ try {
   for (const [channel, wire] of [['world', 1], ['guild', 2]]) {
     await api('chat-a', channel);
     assert.deepEqual((await sticker(channel, 1004)).value, { status: 'sent' });
-    assert.deepEqual(calls.at(-1), ['chat-a', 'SendChatRequest', { channel: wire, content: { type: 2, attachment: { emoji: 1004 } } }]);
+    assert.deepEqual(calls.at(-1), ['chat-a', 'SendChatRequest', { channel: { type: wire }, content: { type: 2, attachment: { emoji: 1004 } } }]);
     const row = (await api('chat-a', channel)).rows.at(-1);
     assert.equal(row.text, '［启航］');
     assert.equal(row.sticker, iconEntry('emoji_04')?.thumb || '');

@@ -250,8 +250,13 @@ export async function captureSpendOperation(client, step, { waterSnapshot } = {}
       return current.level > (old?.level ?? 0) || (integer(current.buildStartTime) && integer(current.buildFinishTime)
         && current.buildStartTime > (old?.buildStartTime ?? 0) && current.buildFinishTime > current.buildStartTime);
     }
-    if (request === 'SpeedUpUpgradeBuildingRequest') return integer(old?.buildFinishTime) && integer(current?.buildFinishTime)
-      && current.buildFinishTime > 0 && current.buildFinishTime < old.buildFinishTime && current.level === old.level;
+    if (request === 'SpeedUpUpgradeBuildingRequest') {
+      if (!integer(old?.buildFinishTime)) return false;
+      // 加速可能直接把建筑送到完工，等级提升本身就是这次的证据。
+      if (integer(current?.level) && current.level > old.level) return true;
+      return integer(current?.buildFinishTime) && current.buildFinishTime > 0
+        && current.buildFinishTime < old.buildFinishTime && current.level === old.level;
+    }
     if (request === 'SpeedUpFactoryProduceRequest') {
       const queue = factoryQueue(old), afterQueue = factoryQueue(current);
       const job = queue?.find(row => (row.idx ?? 0) === (body.index ?? 0));
@@ -270,8 +275,15 @@ export async function captureSpendOperation(client, step, { waterSnapshot } = {}
         && !afterQueue.some(active => (active.idx ?? 0) === (row.idx ?? 0) && active.productId === row.productId)).length;
       return finished(afterStock) - finished(beforeStock) > otherFinished;
     }
-    if (request === 'FarmSpeedUpRequest') return !!old?.farm?.productId && current?.farm?.productId === old.farm.productId
-      && current.farm.plantTime === old.farm.plantTime && integer(current.farm.ripeTime) && current.farm.ripeTime < old.farm.ripeTime;
+    if (request === 'FarmSpeedUpRequest') {
+      if (!old?.farm?.productId) return false;
+      const now = current?.farm;
+      // 催熟会让作物立刻成熟，紧接着就被收走重种，下一次读到的已经不是原来那株。
+      // 只盯 ripeTime 变小会永远等不到证据，把「地块空了 / 换了作物 / 重新种过」
+      // 也算作这次加速已被接受：请求只是一次扣费，扣没扣由库存差额兜底。
+      if (!now || now.productId !== old.farm.productId || now.plantTime !== old.farm.plantTime) return true;
+      return integer(now.ripeTime) && now.ripeTime < old.farm.ripeTime;
+    }
     if (request === 'PetBreedRequest' || request === 'PetFeedRequest') {
       return confirmPetSpend(oldPets, petSpendSnapshot(currentBuildings), request, body, next);
     }

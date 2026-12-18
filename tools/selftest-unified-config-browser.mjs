@@ -1102,7 +1102,7 @@ try {
   console.log('通过：藏品总开关可单独保存，暂停时四个养成动作可见可编辑');
 
   assert.equal(await page.locator('[data-config-tab=runtime], #config-field-loop-rounds, #config-group-runtime').count(), 0);
-  assert.deepEqual(await page.locator('[data-config-tab]').allTextContents(), ['基地', '世界', '英雄', '藏品', '装备', '日常']);
+  assert.deepEqual(await page.locator('[data-config-tab]').allTextContents(), ['基地', '世界', '英雄', '藏品', '装备', '家园', '日常']);
   await page.locator('#account-picker-trigger').click();
   await page.locator('#account-picker-list [role=option]').filter({ hasText: '配置验收账号2' }).click();
   await page.locator('#config-account-name').filter({ hasText: '配置验收账号2' }).waitFor(); await saved();

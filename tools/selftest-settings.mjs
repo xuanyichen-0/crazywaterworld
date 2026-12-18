@@ -6,19 +6,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { SETTINGS_SCHEMA_VERSION, defaultSettings, validateSettings, saveAutomationSettings, loadAutomationSettings, exportAutomationSettings, importAutomationSettings, createUsageLedger, beijingDay, nativeTaskValues, applyNativeTask, settingsFromNative, settingsUiRules } from '../src/automation-settings.mjs';
-import { createActionGuard, budgetPreview, exactAutomationId, automationWireId } from '../src/automation-policy.mjs';
-import { planWorld, runWorld } from '../src/world.mjs';
-import { planBaseAutomation, runBaseAutomation, watchBasePushes, gameSeason, previewNativeAutomation } from '../src/base-automation.mjs';
-import { planHeroes } from '../src/heroes.mjs';
-import { DAILY_DRIVERS, runDailies } from '../src/dailies.mjs';
-import { serviceCargo } from '../src/cargo.mjs';
-import { runLoop } from '../src/loop.mjs';
-import { retiredAutomationTasks, removedScheduleKeys, taskSettings, worldTaskKey } from '../src/automation.mjs';
 
 const parent = path.join(os.tmpdir(),'cw-parameter-test-runs');
 fs.mkdirSync(parent, { recursive: true });
 const directory = fs.mkdtempSync(path.join(parent, 'run-'));
+process.env.CW_DATA_DIR = directory;
+// 项目模块必须等隔离目录写入环境后再加载，否则 accounts.mjs 会缓存真实 data/ 目录。
+const { SETTINGS_SCHEMA_VERSION, defaultSettings, validateSettings, saveAutomationSettings, loadAutomationSettings, exportAutomationSettings, importAutomationSettings, createUsageLedger, beijingDay, nativeTaskValues, applyNativeTask, settingsFromNative, settingsUiRules } = await import('../src/automation-settings.mjs');
+const { createActionGuard, budgetPreview, exactAutomationId, automationWireId } = await import('../src/automation-policy.mjs');
+const { planWorld, runWorld } = await import('../src/world.mjs');
+const { planBaseAutomation, runBaseAutomation, watchBasePushes, gameSeason, previewNativeAutomation } = await import('../src/base-automation.mjs');
+const { planHeroes } = await import('../src/heroes.mjs');
+const { DAILY_DRIVERS, runDailies } = await import('../src/dailies.mjs');
+const { serviceCargo } = await import('../src/cargo.mjs');
+const { runLoop } = await import('../src/loop.mjs');
+const { retiredAutomationTasks, removedScheduleKeys, taskSettings, worldTaskKey } = await import('../src/automation.mjs');
+
 const results = [];
 const check = async (name, action) => {
   try { await action(); results.push({ name, passed: true }); console.log('通过：' + name); }

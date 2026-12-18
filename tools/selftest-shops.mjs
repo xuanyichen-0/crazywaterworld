@@ -64,7 +64,12 @@ function fixture() {
       const encoded = wire(name, body);
       calls.push([name, encoded, response]);
       await hooks[name]?.(encoded);
-      if (name === 'AllResourceRequest') return wire(response, { list: Object.entries(namesByRes).map(([res, id]) => ({ res: Number(res), amount: (shared.stockLag || stock).get(id) ?? 0 })) });
+      if (name === 'AllResourceRequest') {
+        const list = Object.entries(namesByRes).map(([res, id]) => ({ res: Number(res), amount: (shared.stockLag || stock).get(id) ?? 0 }));
+        // 游戏更新会新增资源枚举（1.14.6 的 res=8），客户端还没有对应名字。
+        if (shared.unknownRes) list.push({ res: shared.unknownRes, amount: 200 });
+        return wire(response, { list });
+      }
       if (name === 'AllItemRequest') return wire(response, { items: [...(shared.stockLag || stock)].filter(([id]) => !Object.values(namesByRes).includes(id)).map(([itemId, num]) => ({ itemId, num })) });
       if (name === 'OnWaterRequest') return wire(response, { building: shared.buildings });
       if (name === 'LeagueInfoRequest') return wire(response, { dan: shared.dan });
@@ -138,6 +143,15 @@ const sent = f => f.calls.filter(([name]) => ['BuyShopProductRequest', 'GotAdvRe
 const tests = [];
 const test = (name, run) => tests.push([name, run]);
 test('seven catalog types are protocol types', async () => assert.deepEqual(SHOP_CATALOG.map(row => [row.id, row.type]), [['discount', null], ['ad', null], ['arena', 1], ['guild', 2], ['shuimu', 13], ['league', 4], ['vip', 3]]));
+// 1.14.6 起 AllResourceResponse 多出 res=8。旧实现直接抛「资源库存编号异常」，
+// 整页商店都打不开；现在必须保留未知编号并让已知货币照常购买。
+test('unknown resource enum keeps the shop usable', async () => {
+  const f = fixture(); f.shared.unknownRes = 8;
+  const view = await f.read('vip'); assert.equal(view.products.length, 1);
+  const outcome = await f.buy('vip');
+  assert.equal(outcome.status, 'completed', JSON.stringify(outcome));
+  assert.equal(f.stock.get('RUBY'), 900);
+});
 test('VIP blueprint RUBY purchase uses current server unit price', async () => {
   const f = fixture(), view = await f.read('vip'); assert.equal(view.products[0].price.num, 100); assert.equal(view.products[0].discount, 100);
   const item = view.products[0], outcome = await buyShopProduct(f.client, f.config, { ...f.options, shop: 'vip', id: item.id, quantity: 2, token: item.token, paid: true });

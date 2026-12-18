@@ -35,6 +35,17 @@
     flex: none;
     margin-block-end: auto;
   }
+  .more {
+    display: flex;
+    justify-content: center;
+    padding: 4px 0 12px;
+  }
+  .historyHint {
+    text-align: center;
+    font-size: 12px;
+    padding: 2px 0 10px;
+    color: var(--muted-foreground);
+  }
   .empty {
     display: grid;
     justify-items: center;

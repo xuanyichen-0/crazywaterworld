@@ -231,6 +231,15 @@ function Feed({
 }) {
   const [data, setData] = useState<ReturnType<typeof parseChat> | null>(null);
   const [error, setError] = useState("");
+  // 本地归档（data/chat-archive/*.jsonl）：游戏只给最近 100 条，更早的从归档翻。
+  const [history, setHistory] = useState<ReturnType<typeof parseChat>["rows"]>(
+    [],
+  );
+  const [cursor, setCursor] = useState<number | null>(null);
+  const [total, setTotal] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const feedRef = useRef<HTMLDivElement | null>(null);
   const list = channel === "private" && !peer;
   const peerId = peer?.id;
   useEffect(() => {
@@ -296,10 +305,106 @@ function Feed({
     };
   }, [account, channel, peerId]);
 
+  // 归档历史：打开频道先取一页本地记录，跟实时 100 条合并，超出游戏窗口的部分也能看到。
+  useEffect(() => {
+    const controller = new AbortController();
+    setHistory([]);
+    setCursor(null);
+    setTotal(0);
+    setHistoryError("");
+    if (list) return () => controller.abort();
+    const query = new URLSearchParams({ channel, limit: "200" });
+    if (peerId) query.set("peer", peerId);
+    const request = createAccountRequest(account);
+    void (async () => {
+      try {
+        const raw = (await request(`/api/chat/history?${query}`, {
+          signal: controller.signal,
+        })) as { rows?: unknown; nextBefore?: unknown; total?: unknown };
+        if (controller.signal.aborted) return;
+        setHistory(parseChat({ hint: "", rows: raw.rows ?? [] }).rows);
+        setCursor(typeof raw.nextBefore === "number" ? raw.nextBefore : null);
+        setTotal(typeof raw.total === "number" ? raw.total : 0);
+      } catch (failure) {
+        // 归档读不到不影响实时聊天，但要把原因显示出来，否则像「历史凭空消失」
+        if (!controller.signal.aborted)
+          setHistoryError(
+            failure instanceof Error ? failure.message : "读取本地聊天记录失败",
+          );
+      }
+    })();
+    return () => controller.abort();
+  }, [account, channel, peerId, list]);
+
+  async function loadMore() {
+    if (loadingMore || cursor == null) return;
+    setLoadingMore(true);
+    const query = new URLSearchParams({
+      channel,
+      limit: "200",
+      before: String(cursor),
+    });
+    if (peerId) query.set("peer", peerId);
+    const feed = feedRef.current;
+    const keep = feed ? feed.scrollHeight - feed.scrollTop : 0;
+    try {
+      const raw = (await createAccountRequest(account)(
+        `/api/chat/history?${query}`,
+        {},
+      )) as { rows?: unknown; nextBefore?: unknown; total?: unknown };
+      setHistory((current) => [
+        ...parseChat({ hint: "", rows: raw.rows ?? [] }).rows,
+        ...current,
+      ]);
+      setCursor(typeof raw.nextBefore === "number" ? raw.nextBefore : null);
+      if (typeof raw.total === "number") setTotal(raw.total);
+      // 往上插内容会把视口顶走，按内容高度差补回来
+      requestAnimationFrame(() => {
+        if (feed) feed.scrollTop = feed.scrollHeight - keep;
+      });
+    } catch {
+      // 忽略
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  // 归档与实时有重叠（归档也记了最近 100 条），按 时间+发送者+正文 去重
+  const seen = new Set<string>();
+  const rows = [...history, ...(data?.rows ?? [])]
+    .filter((row) => {
+      const key = `${row.time}|${row.sender}|${row.text}|${row.own}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort((a, b) => a.time - b.time || a.id - b.id);
+
   return (
     <>
-      <div className={styles.feed} data-transcript={!list}>
+      <div className={styles.feed} data-transcript={!list} ref={feedRef}>
         <div className={styles.rows}>
+          {!list && historyError && (
+            <p className={styles.historyHint} role="status">
+              本地聊天记录读取失败：{historyError}
+            </p>
+          )}
+          {!list && cursor != null && (
+            <div className={styles.more}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={loadingMore}
+                onClick={() => void loadMore()}
+              >
+                {loadingMore
+                  ? "读取中…"
+                  : total > rows.length
+                    ? `加载更早（本地共 ${total} 条）`
+                    : "加载更早"}
+              </Button>
+            </div>
+          )}
           {error && (
             <div className={styles.empty} role="alert">
               {error}
@@ -314,14 +419,14 @@ function Feed({
               </Button>
             </div>
           )}
-          {!error && !data?.rows.length && (
+          {!error && !rows.length && (
             <p className={styles.empty} role="status">
               {!data
                 ? "正在读取…"
                 : data.hint || (list ? "暂无私聊会话" : "当前频道暂无消息")}
             </p>
           )}
-          {data?.rows.map((row) => {
+          {rows.map((row) => {
             const date = row.time ? formatGameTime(row.time * 1000) : "";
             const stamp = (
               <time

@@ -257,9 +257,19 @@ await test('挂机收益：超过窗口不发送，有权益时无需等待', as
   assert.deepEqual(f.state.writes, []);
   assert.match(c.log[0].reason, /60 秒/);
   const g = server(), d = context(g, { keys: ['afkAd'], privileged: true, opted: false });
-  await claimAfkAd(g.client, config, d.ctx);
+  // 有权益时必须跳过等待计时器；墙钟差会被回归负载下的事件循环调度干扰。
+  const timers = [], realSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...args) => {
+    timers.push(Number(ms) || 0);
+    return realSetTimeout(fn, ms, ...args);
+  };
+  try {
+    await claimAfkAd(g.client, config, d.ctx);
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+  }
   assert.deepEqual(g.names(), ['WatchAdvRequest', 'DrawAfkRewardRequest']);
-  assert(g.state.writes[1].at - g.state.writes[0].at < WAIT_MS);
+  assert(!timers.some(ms => ms >= 10), '有权益不应进入广告等待');
 });
 
 await test('工厂加速：选真实队列中剩余最长项，排除未开工、将完工和禁用工厂', async () => {
@@ -516,13 +526,19 @@ await test('试炼广告扫荡：未完成提示释放记录，前一天未知�
 });
 
 function seasonal({ opted = true } = {}) {
-  const f = seasonalFixture(), l = ledger(), log = [];
-  f.player.vip.vipLevel = 0;
-  f.settings.ads = { noPrivilege: opted, waitSeconds: WAIT_SECONDS };
+  const fixture = seasonalFixture(), l = ledger(), log = [];
+  // 线上配置包的走江礼包档位会随资源更新变化；专项测试显式补入广告档，保证断言稳定。
+  const giftRows = (fixture.config.tables.SnowBallGiftCfg?.data ?? []).filter(row => row.packId !== 1001);
+  giftRows.push({ packId: 1001, name: '广告走江踏浪礼包', price: -1, limitCount: 1, chargeId: '',
+    fixedRewards: [['SNOWBALL_STAMINA', 1]], guildReward: [] });
+  const config = { ...fixture.config, tables: { ...fixture.config.tables,
+    SnowBallGiftCfg: { ...fixture.config.tables.SnowBallGiftCfg, data: giftRows } } };
+  fixture.player.vip.vipLevel = 0;
+  fixture.settings.ads = { noPrivilege: opted, waitSeconds: WAIT_SECONDS };
   let on = true;
-  const run = (service, key, extra = {}) => service(f.client, f.config, { player: f.player, clientInfo: { appId: '14021170', channelId: '1400', originVersion: '76' }, language: 'zh_CN',
-    key, label: key, ledger: l, settings: () => f.settings, enabled: () => on, report: entry => log.push(entry), ...extra });
-  return { ...f, l, log, run, sent: name => f.state.writes.filter(row => row.name === name), set: value => { on = value; } };
+  const run = (service, key, extra = {}) => service(fixture.client, config, { player: fixture.player, clientInfo: { appId: '14021170', channelId: '1400', originVersion: '76' }, language: 'zh_CN',
+    key, label: key, ledger: l, settings: () => fixture.settings, enabled: () => on, report: entry => log.push(entry), ...extra });
+  return { ...fixture, config, l, log, run, sent: name => fixture.state.writes.filter(row => row.name === name), set: value => { on = value; } };
 }
 
 await test('走江广告礼包：旧无权益关闭值仍领取，回包有奖励即确认', async () => {

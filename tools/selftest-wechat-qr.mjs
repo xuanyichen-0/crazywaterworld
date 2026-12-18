@@ -20,7 +20,7 @@ function fixture({ poll, callback, loginBuffer, html, qrImage } = {}) {
     const url = new URL(value); calls.push({ url, options });
     if (url.pathname === '/connect/qrconnect') return new Response(html ?? '<img src="/connect/qrcode/test-uuid">', { headers: { 'set-cookie': 'wxsession=wx-only; Domain=weixin.qq.com; Path=/; Secure' } });
     if (url.pathname === '/connect/qrcode/test-uuid') return new Response(qrImage ?? image, { headers: { 'content-type': 'image/png' } });
-    if (url.hostname === 'long.open.weixin.qq.com') return poll ? poll(url, options) : new Response("window.wx_errcode=405;window.wx_code='fixture-authorization';");
+    if (url.hostname === 'long.open.weixin.qq.com' || url.hostname === 'lp.open.weixin.qq.com') return poll ? poll(url, options) : new Response("window.wx_errcode=405;window.wx_code='fixture-authorization';");
     if (url.pathname === '/pc_yyb/pcyyb_oauth') {
       if (callback) return callback(url, options);
       const headers = new Headers();
@@ -55,7 +55,7 @@ await test('票据响应要求显式整数成功码，不把拒绝或含敏感�
   await assert.rejects(fetchWechatLoginBuffer({ ...credentials, accessToken: 'bad\r\nheader' }, { fetcher: () => { throw Error('must not fetch'); } }), /完整凭据/);
 });
 
-await test('扫码状态和应用宝固定state与参考协议一致，凭据只保留在内部内存', async () => {
+await test('扫码 state 为本次会话 guid 并与回调 Cookie 配对，凭据只保留在内部内存', async () => {
   const statuses = ['408', '404', "405;window.wx_code='fixture-authorization'"];
   const f = fixture({ poll: () => new Response('window.wx_errcode=' + statuses.shift() + ';') });
   const session = await createWechatQrSession({ fetcher: f.fetcher });
@@ -67,11 +67,18 @@ await test('扫码状态和应用宝固定state与参考协议一致，凭据只
   assert.equal(await session.getLoginBuffer(), buffer);
   assert.equal(await session.getLoginBuffer(), buffer);
   const initial = f.calls[0].url, callback = f.calls.find(call => call.url.pathname === '/pc_yyb/pcyyb_oauth');
-  assert.equal(initial.searchParams.get('state'), 'web');
-  assert.equal(callback.url.searchParams.get('state'), initial.searchParams.get('state'));
-  assert.equal(callback.options.headers.get('cookie'), null, '微信Cookie不能发送给应用宝');
+  const sessionGuid = initial.searchParams.get('state');
+  assert.match(sessionGuid, /^[0-9a-f]{32}$/, 'state 必须是 32 位十六进制 guid');
+  assert.equal(callback.url.searchParams.get('state'), sessionGuid);
+  const callbackCookie = callback.options.headers.get('cookie') ?? '';
+  assert.match(callbackCookie, new RegExp(`guid=${sessionGuid}`), '回调必须带回同值 guid');
+  assert(!callbackCookie.includes('wxsession'), '微信Cookie不能发送给应用宝');
   assert.equal(f.calls.filter(call => call.url.href === WECHAT_BUFFER_URL).length, 1);
-  assert.equal(f.calls.find(call => call.url.hostname === 'long.open.weixin.qq.com').options.headers.get('cookie'), 'wxsession=wx-only');
+  const pollCall = f.calls.find(call => call.url.pathname === '/connect/l/qrconnect');
+  assert.equal(pollCall.url.hostname, 'lp.open.weixin.qq.com', '轮询端点与应用宝客户端一致');
+  assert.equal(pollCall.url.searchParams.get('last'), '404');
+  assert.match(pollCall.options.headers.get('cookie') ?? '', new RegExp(`guid=${sessionGuid}`));
+  assert(!(pollCall.options.headers.get('cookie') ?? '').includes('wxsession'), '微信Cookie不能发给长轮询');
   assert(!JSON.stringify(session).includes('fixture-access')); session.close();
   await assert.rejects(session.poll(), { name: 'AbortError' });
 });

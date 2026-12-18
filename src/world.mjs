@@ -1850,7 +1850,9 @@ export function planWorld(survey, {
   if (allowSpeedUp || (settings?.farm.enabled && settings.farm.speedUp)) {
     const serverNow = survey.serverNow ?? now;
     const speeders = Number(have(SPEED_UP_ITEM));
+    const speederReserve = Math.max(0, Number(resourceReserve(settings, SPEED_UP_ITEM)) || 0);
     let left = Math.max(0, free(SPEED_UP_ITEM));
+    const budget = left;
     for (const b of survey.buildings) {
       if (settings && !enabled('speedUpUpgrade')) continue;
       if (!Number.isSafeInteger(b.buildFinishTime) || b.buildFinishTime <= serverNow) continue;
@@ -1908,7 +1910,14 @@ export function planWorld(survey, {
           costs: [{ id: SPEED_UP_ITEM, num: useNum }], label: `使用 ${useNum} 个加速器催熟${name(b.farm.productId)}` });
       }
     }
-    if (left === speeders) notes.push(`${SPEED_UP_ITEM} 有 ${speeders} 个，但没有等待中的建造或生产`);
+    // 加速一个都没排上时必须说清原因：最常见的是「保留加速器数量」高于库存，
+    // 可动用数量为 0，表现就是加速开关明明打开、游戏里却一直不动。
+    const spent = budget - left;
+    if (spent === 0) {
+      if (speeders <= 0) notes.push(`${SPEED_UP_ITEM} 已用完，本轮没有可用的加速`);
+      else if (budget === 0) notes.push(`${SPEED_UP_ITEM} 库存 ${speeders} 个，但保留量 ${speederReserve} 个不低于库存，自动加速不会执行；请到 挂机配置 → 资源 调低「保留加速器数量」`);
+      else notes.push(`${SPEED_UP_ITEM} 有 ${speeders} 个（扣除保留后可动用 ${budget} 个），但没有等待中的建造、生产或需要催熟的农田`);
+    }
   }
 
   return { actions, notes, factoryReasons, refilling, queueChanges, cargoLoadLimits, upgradeChecks, upgradeReasons: upgradeChecks.map(upgradeReason), orderDecisions, allowReroll, minOrderExp,
@@ -2053,7 +2062,10 @@ export function orderSlotsAfterHarvest(plan, results, attempted) {
     let assets;
     if (step.kind === 'gainFactory') assets = reply.products?.asset;
     else if (step.kind === 'collectProduct') assets = reply.reward?.flatMap(row => row.product?.asset ?? []);
-    else if (step.request === 'FarmHarvestRequest') assets = reply.reward?.map(item => item.reward).filter(Boolean);
+    // 回包里 reward.id 恒为 0，真正的物品主键是 reward.name（ItemCfg 用中文名当 id）。
+    else if (step.request === 'FarmHarvestRequest')
+      assets = (reply.reward ?? []).map(item => item.reward).filter(Boolean)
+        .map(asset => ({ id: asset.name || asset.id, num: asset.num ?? 0 }));
     for (const asset of assets ?? []) if (asset.num > 0) gained.set(asset.id, (gained.get(asset.id) ?? 0) + asset.num);
   }
   return new Set(plan.orderDecisions.filter(d => {

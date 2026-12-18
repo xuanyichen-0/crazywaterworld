@@ -30,26 +30,24 @@ const test = async (name, run) => { await run(); passed++; console.log('通过�
 
 function fixture() {
   const client = new GameClient({ protocol, url: 'ws://invalid.invalid' });
-  const sent = [], diagnostics = [], closes = [];
+  const sent = [], diagnostics = [], closes = [], warns = [];
   client.socket = { readyState: 1, send(frame) { sent.push(frame); }, close(...args) { closes.push(args); } };
   client.on('diagnostic', event => diagnostics.push(event));
-  return { client, sent, diagnostics, closes };
+  client.on('warn', message => warns.push(message));
+  return { client, sent, diagnostics, closes, warns };
 }
 
-await test('未知推送在清空收获请求前留下原始帧与上下文，断线行为不变', async () => {
+await test('未知推送只跳过这一帧并记录诊断，不断开连接也不取消等待中的请求', async () => {
   const f = fixture();
   let stateAtDiagnostic;
   f.client.on('diagnostic', () => { stateAtDiagnostic = { connected: f.client.connected, pending: f.client.pending.length }; });
-  const harvest = f.client.request('FarmHarvestRequest', { buildingId: ['1农田'] }, 'FarmHarvestResponse');
-  const failed = assert.rejects(harvest, /Unknown message type: SCFutureHarvestUpdate/);
-  const watcher = f.client.sendWatch('NoReplyRequest', { value: 'private-request-body' });
-  const watcherFailed = assert.rejects(watcher, /Unknown message type: SCFutureHarvestUpdate/);
+  const harvest = f.client.request('FarmHarvestRequest', { buildingId: ['1农田'] }, 'FarmHarvestResponse').catch(error => error);
+  const watcher = f.client.sendWatch('NoReplyRequest', { value: 'private-request-body' }).catch(error => error);
   const frame = serverCodec.encode('SCFutureHarvestUpdate', 81, { value: 'wheat-reward-payload' });
   // A view into a larger Buffer must retain only the actual frame bytes.
   const padded = Buffer.concat([Buffer.alloc(7, 123), frame, Buffer.alloc(9, 124)]);
   const input = padded.subarray(7, 7 + frame.length);
   f.client.onMessage(input);
-  await Promise.all([failed, watcherFailed]);
   assert.deepEqual(codec.decode(f.sent[0]).body, { buildingId: ['1农田'] });
   assert.deepEqual(stateAtDiagnostic, { connected: true, pending: 1 });
   assert.equal(f.diagnostics.length, 1);
@@ -68,11 +66,20 @@ await test('未知推送在清空收获请求前留下原始帧与上下文，�
   assert.doesNotMatch(JSON.stringify(event.recentFrames), /private-request-body|wheat-reward-payload/);
   input.fill(0);
   assert.equal(serverCodec.decode(event.frame).body.value, 'wheat-reward-payload', 'capture must own its bytes');
-  assert.equal(f.client.connected, false);
-  assert.equal(f.client.closeReason, 'protocol');
-  assert.equal(f.client.pending.length, 0);
-  assert.equal(f.client.watchers.length, 0);
-  assert.equal(f.closes.length, 1);
+  assert.equal(f.client.connected, true);
+  assert.equal(f.client.closeReason, null);
+  assert.equal(f.client.pending.length, 1);
+  assert.equal(f.client.watchers.length, 1);
+  assert.equal(f.closes.length, 0);
+  assert(f.warns.some(message => /SCFutureHarvestUpdate/.test(message)), '跳过未知推送时给出可诊断警告');
+  // 同一未知消息重复推送只诊断一次，连接和等待中的业务请求都不受影响。
+  f.client.onMessage(serverCodec.encode('SCFutureHarvestUpdate', 82, { value: 'second-payload' }));
+  assert.equal(f.diagnostics.length, 1);
+  assert.equal(f.client.connected, true);
+  assert.equal(f.client.pending.length, 1);
+  f.client.stop();
+  const exits = await Promise.all([harvest, watcher]);
+  assert(exits.every(value => value instanceof Error), '显式停止后等待中的请求与观察器都退出');
 });
 
 await test('畸形帧仍能报告错误，诊断观察器抛错不会妨碍请求退出', async () => {

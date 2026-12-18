@@ -1,0 +1,50 @@
+# Caddy 配置示例：自动申请并续期 Let's Encrypt 证书
+# 用法：把 cw.example.com 换成你的域名，然后 caddy run --config Caddyfile
+# 需要：域名已解析到服务器公网 IP，且 80 / 443 端口开放
+
+{
+	# 证书到期提醒邮箱，建议改成你自己的
+	email admin@example.com
+}
+
+cw.example.com {
+	# 页面资源和图标可压缩，SSE 会自动跳过
+	encode zstd gzip
+
+	reverse_proxy 127.0.0.1:8080 {
+		# 关键：-1 表示不缓冲，逐块立即下发。
+		# 不设这一项，控制台的实时状态会攒着不动，看起来像卡死。
+		flush_interval -1
+
+		# 让网关知道真实协议是 https，用于判断要不要给 Cookie 加 Secure
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Real-IP {remote_host}
+
+		# 挂机是长连接，超时要放宽
+		transport http {
+			read_timeout 1h
+			write_timeout 1h
+			dial_timeout 10s
+		}
+	}
+
+	# 账号备份导入可能带上 MB 级文件
+	request_body {
+		max_size 64MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	log {
+		output file /var/log/caddy/cw-access.log {
+			roll_size 50MB
+			roll_keep 5
+		}
+		format console
+	}
+}

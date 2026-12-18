@@ -6,7 +6,6 @@ import { uidText } from './hero-equipment.mjs';
 import { adAccess, channelUnavailable, prepareAd } from './ad-shop.mjs';
 import { gameplayOpenDay, worldOpenDays } from './extra-rewards.mjs';
 
-const RESOURCE_IDS = new Set(Object.values(RESOURCE));
 const RESOURCE_NAMES = Object.fromEntries(Object.entries(RESOURCE).map(([number, id]) => [number, id]));
 const TOKEN_TTL_MS = 90_000;
 const MAX_QUANTITY = 10_000;
@@ -43,6 +42,9 @@ const roleIdentity = player => {
   return { role, world, key: role + ':' + world };
 };
 const materialName = (config, id) => {
+  // 未登记的新资源用 RES_<数字> 占位，展示成「资源 #8」而不是内部键名。
+  const placeholder = /^RES_(\d+)$/.exec(id ?? '');
+  if (placeholder) return '资源 #' + placeholder[1];
   const resourceName = config?.resourceName?.(id);
   const itemName = config?.materialName?.(id);
   return resourceName && resourceName !== '资源 #' + id ? resourceName
@@ -115,17 +117,25 @@ function safeAmount(value, label) {
   if (!whole(n)) throw new Error('无法确认' + label);
   return n;
 }
+// 服务端的资源枚举会随版本新增（1.14.6 起 AllResourceResponse 多出 res=8，
+// 客户端代码里没有对应名字）。旧实现把缺号当成「资源库存编号异常」直接抛出，
+// 于是整个商店页都打不开。这里改为给未知编号一个稳定的占位 id，已知货币照常
+// 结算，未知货币只在库存里记账；同号多行按累加处理。
+const unknownResourceId = value => 'RES_' + value;
+// 资源 id 是否可用于展示/出价。新版本可能带来没登记的字符串 id，
+// 只要不是空值就接受，避免整页因一项未知资产被判为异常。
+const usableResourceId = value => typeof value === 'string' && value.length > 0;
 function inventoryMap(resources, items) {
   if (!Array.isArray(resources?.list) || !Array.isArray(items?.items)) throw new Error('无法完整读取商店货币库存');
   const out = new Map();
   for (const row of resources.list) {
-    const id = RESOURCE_NAMES[row?.res];
-    if (!id || out.has(id)) throw new Error('资源库存编号异常');
-    out.set(id, safeAmount(row.amount, '资源库存'));
+    if (!Number.isSafeInteger(row?.res) || row.res < 0) throw new Error('资源库存编号异常');
+    const id = RESOURCE_NAMES[row.res] ?? unknownResourceId(row.res);
+    out.set(id, (out.get(id) ?? 0) + safeAmount(row.amount, '资源库存'));
   }
   for (const row of items.items) {
-    if (typeof row?.itemId !== 'string' || !row.itemId || out.has(row.itemId)) throw new Error('道具库存编号异常');
-    out.set(row.itemId, safeAmount(row.num, '道具库存'));
+    if (typeof row?.itemId !== 'string' || !row.itemId) throw new Error('道具库存编号异常');
+    out.set(row.itemId, (out.get(row.itemId) ?? 0) + safeAmount(row.num, '道具库存'));
   }
   return out;
 }
@@ -139,7 +149,7 @@ async function readBalances(client, enabled) {
 }
 function displayAsset(config, asset, icon) {
   if (!asset || ![0, 1].includes(asset.type) || typeof asset.id !== 'string' || !asset.id) return null;
-  if (asset.type === 1 && !RESOURCE_IDS.has(asset.id)) return null;
+  if (asset.type === 1 && !usableResourceId(asset.id)) return null;
   const num = Number(asset.num);
   if (!whole(num)) return null;
   const image = iconUrl(icon, asset.id);
@@ -151,7 +161,7 @@ function priceInfo(config, raw, factorPercent, icon) {
   if (!whole(base)) return { price: { id: '', name: '未知货币', num: 0 }, key: null, error: '商品价格无法确认' };
   if (base === 0 && raw.id === '') return { price: { id: '', name: '免费', num: 0 }, key: JSON.stringify([raw.type, '', 0, factorPercent]), error: '' };
   if (typeof raw.id !== 'string' || !raw.id) return { price: { id: '', name: '未知货币', num: 0 }, key: null, error: '商品货币编号为空' };
-  if (raw.type === 1 && !RESOURCE_IDS.has(raw.id)) return { price: { id: '', name: '未知货币', num: 0 }, key: null, error: '商品资源货币无法识别' };
+  if (raw.type === 1 && !usableResourceId(raw.id)) return { price: { id: '', name: '未知货币', num: 0 }, key: null, error: '商品资源货币无法识别' };
   const unit = Math.floor(base * factorPercent / 100);
   if (!whole(unit)) return { price: { id: '', name: '未知货币', num: 0 }, key: null, error: '商品折后价格异常' };
   const image = iconUrl(icon, raw.id);
@@ -610,7 +620,7 @@ const assetsOut = (config, assets, quantity) => (Array.isArray(assets) ? assets 
 function validDiscountRewards(assets) {
   return Array.isArray(assets) && assets.length > 0 && assets.every(asset =>
     asset && [0, 1].includes(asset.type) && typeof asset.id === 'string' && asset.id &&
-    (asset.type === 0 || RESOURCE_IDS.has(asset.id)) && whole(asset.num) && asset.num > 0);
+    (asset.type === 0 || usableResourceId(asset.id)) && whole(asset.num) && asset.num > 0);
 }
 async function readBusiness(client, shop, productId) {
   if (shop.kind === 'discount') {

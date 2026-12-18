@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>走江踏浪 · 挂机控制台</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f4f4f2; --fg: #1c1c1a; --card: #ffffff; --line: rgba(0,0,0,.10);
+    --muted: #6b7280; --accent: #2563eb; --ok: #15803d; --warn: #b45309; --bad: #b91c1c;
+    --cell: #ffffff; --ally: #dbeafe; --ally-neg: #fce7f3; --enemy: #fee2e2; --enemy-g: #fecaca; --token: #fef3c7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16161a; --fg: #ececea; --card: #1e1e23; --line: rgba(255,255,255,.10);
+      --muted: #9ca3af; --accent: #60a5fa; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171;
+      --cell: #26262c; --ally: #1e3a5f; --ally-neg: #4a1d3a; --enemy: #4c1d1d; --enemy-g: #6b2020; --token: #4a3a12;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg); padding: 16px 16px 40px;
+    font: 14px/1.55 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  h1 { font-size: 18px; margin: 0; letter-spacing: .02em; }
+  h2 { font-size: 14px; margin: 0 0 10px; font-weight: 650; }
+  .head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .head .sub { color: var(--muted); font-size: 12.5px; }
+  .grow { flex: 1; }
+  button {
+    font: inherit; cursor: pointer; border-radius: 9px; padding: 7px 12px;
+    border: 1px solid var(--line); background: var(--card); color: var(--fg);
+    transition: background .15s, border-color .15s, opacity .15s;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: transparent; color: #fff; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  input {
+    font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line);
+    border-radius: 9px; padding: 6px 9px; width: 78px;
+  }
+  .stats { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 9px 14px; min-width: 88px; }
+  .stat b { display: block; font-size: 19px; font-weight: 650; line-height: 1.2; }
+  .stat span { color: var(--muted); font-size: 12px; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 350px); gap: 16px; align-items: start; }
+  @media (max-width: 980px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .bf { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .cell {
+    position: relative; min-height: 54px; border-radius: 9px; background: var(--cell);
+    border: 1px solid var(--line); display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 1px; padding: 4px; overflow: hidden; text-align: center;
+  }
+  .cell .nm { font-size: 11.5px; line-height: 1.15; font-weight: 600; }
+  .cell .hp { font-size: 10px; color: var(--muted); line-height: 1.1; }
+  .cell.enemy { background: var(--enemy); }
+  .cell.enemy.g { background: var(--enemy-g); }
+  .cell.token { background: var(--token); }
+  .cell.pos { background: var(--ally); }
+  .cell.neg { background: var(--ally-neg); }
+  .cell .idx { position: absolute; top: 2px; left: 4px; font-size: 9px; color: var(--muted); }
+  .cell .lv { font-size: 9.5px; color: var(--muted); }
+  .rowlabel { font-size: 11px; color: var(--muted); margin: 8px 0 4px; }
+  .reserve { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .card { border: 1px solid var(--line); border-radius: 9px; padding: 6px 9px; background: var(--bg); font-size: 12px; }
+  .card b { font-weight: 650; }
+  .actions { display: grid; gap: 8px; }
+  .actions .line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .actions .line > span { color: var(--muted); font-size: 12.5px; min-width: 62px; }
+  .recommend { margin-top: 8px; padding: 8px 10px; border-radius: 9px; background: var(--bg); border: 1px dashed var(--line); font-size: 13px; min-height: 36px; }
+  .hint { color: var(--muted); font-size: 12px; line-height: 1.6; }
+  .log {
+    margin-top: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 11px; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+    max-height: 230px; overflow: auto; white-space: pre-wrap; color: var(--muted);
+  }
+  .err { color: var(--bad); }
+  .toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(20px);
+    background: #111827; color: #fff; padding: 8px 16px; border-radius: 999px; font-size: 13px;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: 90vw;
+  }
+  .toast.show { opacity: .95; transform: translateX(-50%) translateY(0); }
+  .toast.bad { background: #991b1b; }
+  .empty { color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="head">
+  <h1>走江踏浪</h1>
+  <span class="sub">盘面查看 · 求解建议 · 手动单步 · 自动求解</span>
+  <span class="grow"></span>
+  <a href="/snowball-lab">布局分析器（离线手填）</a>
+  <a href="/">返回控制台</a>
+  <button id="planBtn">分析下一步</button>
+  <button id="refreshBtn">刷新盘面</button>
+</div>
+<div id="stats" class="stats"></div>
+<div class="layout">
+  <div>
+    <div class="panel">
+      <h2>战场（第 1 排在上，第 6 排贴近我方）</h2>
+      <div id="battlefield" class="bf"></div>
+    </div>
+    <div class="panel" style="margin-top:12px">
+      <h2>我方棋盘（前排 / 后排）与预备队</h2>
+      <div class="rowlabel">前排（第 1 排）</div>
+      <div id="boardFront" class="board"></div>
+      <div class="rowlabel">后排（第 2 排）</div>
+      <div id="boardBack" class="board"></div>
+      <div class="rowlabel">预备队（服务器槽位号）</div>
+      <div id="reserve" class="reserve"></div>
+      <div class="legend hint" style="margin-top:10px">
+        <span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--ally);vertical-align:-1px"></span> 李追远（男伙伴，连射最前）
+        <span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--ally-neg);vertical-align:-1px;margin-left:10px"></span> 秦璃（女伙伴，整列伤害）
+        <span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--enemy);vertical-align:-1px;margin-left:10px"></span> 小怪
+        <span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--enemy-g);vertical-align:-1px;margin-left:10px"></span> 大怪（占两列）
+        <span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--token);vertical-align:-1px;margin-left:10px"></span> 信物
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="panel">
+      <h2>当前棋局</h2>
+      <div id="session" class="hint"></div>
+      <div id="recommend" class="recommend">—</div>
+    </div>
+    <div class="panel" style="margin-top:12px">
+      <h2>操作</h2>
+      <div class="actions">
+        <div class="line"><span>开局倍率</span><input id="multiplier" type="number" min="1" max="10" value="1"><button id="startBtn">开局</button></div>
+        <div class="line"><button id="stepBtn" class="primary">执行建议一步</button><button id="solveBtn">自动求解当前棋局</button></div>
+        <div class="line"><span>步数上限</span><input id="maxSteps" type="number" min="1" max="500" value="60"><button id="claimBtn">领取积分档奖励</button></div>
+      </div>
+      <p class="hint">开局、落子、用符都会消耗打雪仗体力或符咒，请确认后执行。自动求解按挂机配置里的冰/火符、保留体力与搜索宽度逐回合落子，直到体力不足、棋局结束或达到步数上限；中途停止会保留已完成步骤。</p>
+    </div>
+    <div class="panel" style="margin-top:12px">
+      <h2>日志</h2>
+      <div id="log" class="log"></div>
+    </div>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+let state = null;
+let busy = false;
+
+function esc(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function toast(message, bad = false) {
+  const el = $('toast');
+  el.textContent = message;
+  el.className = 'toast show' + (bad ? ' bad' : '');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { el.className = 'toast'; }, 2800);
+}
+function log(line) {
+  const el = $('log');
+  const time = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  el.textContent += '\n[' + time + '] ' + line;
+  el.scrollTop = el.scrollHeight;
+}
+// 控制台每次启动会换一个版本标识；页面必须带上它，写操作才不会被版本守卫（409）拒绝。
+const initialMeta = document.querySelector('meta[name="cw-console-version"]');
+let consoleVersion = (initialMeta && initialMeta.getAttribute('content')) || '';
+function withVersionHeader(options) {
+  const headers = Object.assign({}, (options && options.headers) || {});
+  if (options && options.body !== undefined && !headers['content-type']) headers['content-type'] = 'application/json';
+  if (consoleVersion) headers['x-cw-console-version'] = consoleVersion;
+  return Object.assign({}, options, { headers: headers });
+}
+async function readJson(response) {
+  const text = await response.text();
+  try { return JSON.parse(text); } catch { return { error: text.slice(0, 200) }; }
+}
+async function api(path, options) {
+  let response = await fetch(path, withVersionHeader(options));
+  let data = await readJson(response);
+  if (response.status === 409 && data && data.code === 'CLIENT_VERSION_MISMATCH') {
+    const fresh = response.headers.get('x-cw-console-version');
+    if (fresh) {
+      consoleVersion = fresh;
+      response = await fetch(path, withVersionHeader(options));
+      data = await readJson(response);
+      if (response.ok) log('检测到控制台已重启，已自动同步版本。');
+    }
+  }
+  if (!response.ok) throw new Error(data.error || ('HTTP ' + response.status));
+  return data;
+}
+
+function setBusy(value) {
+  busy = value;
+  render();
+}
+
+function renderStats() {
+  const d = state.detail || {};
+  const s = state.state || {};
+  const items = [
+    [d.totalScore != null ? d.totalScore : '—', '累计积分'],
+    [d.todayScore != null ? d.todayScore : '—', '今日积分'],
+    [d.bestScore != null ? d.bestScore : '—', '最高分'],
+    [d.claimedTier != null ? d.claimedTier : '—', '通行证已领档位'],
+    [state.stamina != null ? state.stamina : '—', '打雪仗体力'],
+    [s.ice != null ? s.ice : '—', '可用冰冻符'],
+    [s.fire != null ? s.fire : '—', '可用火焰符'],
+    [state.round || '—', '当前回合'],
+    [state.score != null ? state.score : '—', '本局分数'],
+  ];
+  $('stats').innerHTML = items.map(([n, label]) => '<div class="stat"><b>' + esc(n) + '</b><span>' + esc(label) + '</span></div>').join('');
+}
+
+function renderBattlefield() {
+  const byIndex = new Map((state.cells || []).map((cell) => [Number(cell.index), cell]));
+  const parts = [];
+  for (let index = 0; index < 30; index += 1) {
+    const cell = byIndex.get(index);
+    if (!cell) { parts.push('<div class="cell empty"></div>'); continue; }
+    const name = cell.name || '';
+    const monster = name === '小怪' || name === '大怪';
+    const cls = ['cell', monster ? 'enemy' : 'token'];
+    if (name === '大怪') cls.push('g');
+    const hp = Number(cell.hp) || 0;
+    const hpText = monster ? hp + (cell.maxHp ? '/' + cell.maxHp : '') : '';
+    parts.push('<div class="' + cls.join(' ') + '" title="格 ' + index + ' · ' + esc(name) + (hpText ? ' · 血量 ' + hpText : '') + '">'
+      + '<span class="idx">' + index + '</span>'
+      + '<span class="nm">' + esc(name || '?') + '</span>'
+      + (hpText ? '<span class="hp">' + esc(hpText) + '</span>' : '')
+      + '</div>');
+  }
+  $('battlefield').innerHTML = parts.join('');
+}
+
+function renderBoard() {
+  const units = (state.state && state.state.units) || [];
+  const partners = new Map((state.partners || []).map((p) => [Number(p.index), p]));
+  for (const [hostId, offset] of [['boardFront', 0], ['boardBack', 5]]) {
+    const parts = [];
+    for (let col = 0; col < 5; col += 1) {
+      const index = offset + col;
+      const unit = Number(units[index]) || 0;
+      const partner = partners.get(index);
+      if (!unit) { parts.push('<div class="cell empty" title="格 ' + index + ' · 空"><span class="idx">' + index + '</span></div>'); continue; }
+      const cls = ['cell', unit > 0 ? 'pos' : 'neg'];
+      const name = partner ? partner.name : (unit > 0 ? '男伙伴' : '女伙伴');
+      const level = partner && partner.level ? 'Lv' + partner.level : '';
+      parts.push('<div class="' + cls.join(' ') + '" title="格 ' + index + ' · ' + esc(name) + ' ' + esc(level) + ' · 力量 ' + Math.abs(unit) + '">'
+        + '<span class="idx">' + index + '</span>'
+        + '<span class="nm">' + esc(name) + '</span>'
+        + '<span class="lv">' + esc(level) + ' · 力量 ' + Math.abs(unit) + '</span>'
+        + '</div>');
+    }
+    $(hostId).innerHTML = parts.join('');
+  }
+  const rest = state.rest || [];
+  $('reserve').innerHTML = rest.length
+    ? rest.map((card) => '<div class="card">槽位 <b>' + esc(card.index) + '</b> · ' + esc(card.name) + ' Lv' + esc(card.level) + ' · 力量 ' + esc(card.power) + '</div>').join('')
+    : '<span class="empty">预备队为空</span>';
+}
+
+function renderSession() {
+  const d = state.detail || {};
+  if (!state.hasSession) {
+    $('session').textContent = '当前没有进行中的棋局；可设置倍率后开局（消耗打雪仗体力）。';
+  } else {
+    $('session').textContent = '第 ' + (state.round || 0) + ' 回合 · 本局 ' + (state.score || 0) + ' 分 · 倍率 '
+      + (d.multiplier || 1) + ' · 冰冻生效：' + (state.frozen ? '是' : '否');
+  }
+  $('recommend').textContent = state.recommendation || (state.hasSession ? '点击「分析下一步」获取建议路线。' : '—');
+  $('startBtn').disabled = busy || state.hasSession;
+  $('stepBtn').disabled = busy || !state.hasSession;
+  $('solveBtn').disabled = busy || !state.hasSession;
+  $('refreshBtn').disabled = busy;
+  $('planBtn').disabled = busy || !state.hasSession;
+  $('claimBtn').disabled = busy;
+  if (document.activeElement !== $('maxSteps') && state.hasSession) {
+    // 保留用户输入，不覆盖步数上限
+  }
+}
+
+function render() {
+  if (!state) return;
+  renderStats();
+  renderBattlefield();
+  renderBoard();
+  renderSession();
+}
+
+async function load(plan) {
+  setBusy(true);
+  try {
+    state = await api('/api/snowball' + (plan ? '?plan=1' : ''));
+    render();
+  } catch (error) {
+    toast(error.message, true);
+    log('✗ ' + error.message);
+  } finally {
+    busy = false;
+    if (state) render();
+  }
+}
+
+async function act(path, payload, confirmText, describe) {
+  if (busy) return;
+  if (confirmText && !window.confirm(confirmText)) return;
+  setBusy(true);
+  try {
+    const result = await api(path, { method: 'POST', body: JSON.stringify({ confirm: true, ...payload }) });
+    for (const line of describe(result)) log(line);
+    toast('已完成');
+    await load(false);
+  } catch (error) {
+    toast(error.message, true);
+    log('✗ ' + error.message);
+    busy = false;
+    if (state) render();
+  }
+}
+
+$('refreshBtn').onclick = () => load(false);
+$('planBtn').onclick = () => load(true);
+$('startBtn').onclick = () => {
+  const multiplier = Math.max(1, Math.min(10, Number($('multiplier').value) || 1));
+  act('/api/snowball/start', { multiplier }, '将按倍率 ' + multiplier + ' 开新局并消耗打雪仗体力，确认继续？', (r) => [
+    '✓ 已开新局（倍率 ' + (r.multiplier || multiplier) + '）'
+  ]);
+};
+$('stepBtn').onclick = () => act('/api/snowball/step', {}, '将按求解建议执行一步，确认继续？', (r) => [
+  (r.failed ? '✗ ' : '✓ ') + (r.label || '执行一步')
+    + (r.scoreGain ? '（+' + r.scoreGain + ' 分）' : '')
+    + (r.failed ? '：本局失败（怪物突破）' : r.ended ? '：棋局已结束' : '')
+]);
+$('solveBtn').onclick = () => {
+  const maxSteps = Math.max(1, Math.min(500, Number($('maxSteps').value) || 60));
+  act('/api/snowball/solve', { maxSteps }, '将自动求解当前棋局直到体力不足或棋局结束（单次最多 ' + maxSteps + ' 步），确认继续？', (r) => {
+    const lines = [];
+    for (const entry of r.reports || []) {
+      lines.push((entry.ok === false ? '✗ ' : '✓ ') + (entry.reason || entry.error || entry.label || '求解'));
+    }
+    if (!lines.length) lines.push((r.ok === false ? '✗ ' : '✓ ') + (r.reason || r.error || '求解完成'));
+    return lines;
+  });
+};
+$('claimBtn').onclick = () => act('/api/snowball/claim', {}, '将领取已达成的积分档奖励，确认继续？', (r) => [
+  '✓ 已领取积分档奖励' + (r && r.claimedTier != null ? '（已领至第 ' + r.claimedTier + ' 档）' : '')
+]);
+
+load(false);
+</script>
+</body>
+</html>
