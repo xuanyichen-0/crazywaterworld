@@ -6,6 +6,7 @@ import { autoRerollStatus, normalizeRequirements, startAutoReroll, stopAutoRerol
 import { planDiscountShop } from './discount-shop-automation.mjs';
 import { SHOP_CATALOG, createShopState, readShop, buyShopProduct, refreshDiscountShop } from './shops.mjs';
 import { serveClientAsset } from './ui-assets.mjs';
+import { buildPageAssets, servePageAsset } from './page-assets.mjs';
 import { normalizeConsoleHost, consoleAccessHints, consoleUrl } from './console-address.mjs';
 import { createConsoleVersion, renderVersionedPage, consoleVersionError } from './console-version.mjs';
 import { createTraceLog, traceJson, redactLog } from './trace-log.mjs';
@@ -213,9 +214,14 @@ export function createConsole({ host = '127.0.0.1', port = 17321, onLog, recover
   host = normalizeConsoleHost(host);
   const consoleVersion = createConsoleVersion(PAGE);
   const settingsHistory = createSettingsHistory(DATA_DIR);
-  const pageRaw = Buffer.from(renderVersionedPage(PAGE, consoleVersion));
+  // 版本标识仍按完整源文档计算（脚本或样式改动都会让旧页面失效），
+  // 但返回给浏览器的是抽走内联资源后的瘦 HTML。
+  const { html: pageHtml, assets: pageAssets } = buildPageAssets(renderVersionedPage(PAGE, consoleVersion));
+  const pageRaw = Buffer.from(pageHtml);
   const pageAsset = { raw: pageRaw, gzip: zlib.gzipSync(pageRaw, { level: 9 }),
     etag: '"' + createHash('sha1').update(pageRaw).digest('hex').slice(0, 16) + '"' };
+  // 子页 HTML 由纯函数生成且只随版本变化，首次访问时压缩一次并缓存。
+  const subpageAssets = new Map();
   // 保留测试/嵌入调用方注入延迟的能力；正常运行时由当前账号的登录设置决定。
   const injectedRecoveryDelay = typeof recoveryDelayMs === 'function' ? recoveryDelayMs : null;
   const currentProtocol = () => protocolOverride ?? getProtocol();
@@ -2402,6 +2408,7 @@ export function createConsole({ host = '127.0.0.1', port = 17321, onLog, recover
     const parsed = new URL(req.url, 'http://localhost');
     res.setHeader('X-CW-Console-Version', consoleVersion);
     if (serveClientAsset(req, res, parsed.pathname)) return;
+    if (servePageAsset(req, res, parsed.pathname, pageAssets)) return;
     const route = `${req.method} ${parsed.pathname}`;
     const acceptsGzip = /\bgzip\b/.test(req.headers['accept-encoding'] ?? '');
     const json = (value, code = 200) => {
@@ -2416,6 +2423,26 @@ export function createConsole({ host = '127.0.0.1', port = 17321, onLog, recover
       }
       res.writeHead(code, headers);
       res.end(text);
+    };
+    const sendPage = html => {
+      let asset = subpageAssets.get(html);
+      if (!asset) {
+        const raw = Buffer.from(html);
+        asset = { raw, gzip: zlib.gzipSync(raw, { level: 9 }),
+          etag: '"' + createHash('sha1').update(raw).digest('hex').slice(0, 16) + '"' };
+        subpageAssets.set(html, asset);
+      }
+      const headers = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache',
+        vary: 'Accept-Encoding', 'x-content-type-options': 'nosniff', etag: asset.etag };
+      if (req.headers['if-none-match'] === asset.etag) {
+        res.writeHead(304, headers); res.end();
+      } else if (acceptsGzip) {
+        res.writeHead(200, { ...headers, 'content-encoding': 'gzip', 'content-length': asset.gzip.length });
+        res.end(asset.gzip);
+      } else {
+        res.writeHead(200, { ...headers, 'content-length': asset.raw.length });
+        res.end(asset.raw);
+      }
     };
     const jsonBody = () => JSON.parse(body || '{}');
     const needConfirm = (payload) => {
@@ -2470,35 +2497,30 @@ export function createConsole({ host = '127.0.0.1', port = 17321, onLog, recover
       if (route === 'GET /homeland' || route === 'GET /homeland/') {
         // 与主控制台一致地注入版本标识：否则页面发起的写操作会被版本守卫判为过期（409）。
         const html = renderVersionedPage(homelandPage(), consoleVersion);
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
-        res.end(html);
+        sendPage(html);
         return;
       }
       // ---- 走江踏浪（Snowball）---------------------------------------------------
       if (route === 'GET /tools' || route === 'GET /tools/') {
         const html = renderVersionedPage(toolsPage(), consoleVersion);
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
-        res.end(html);
+        sendPage(html);
         return;
       }
       // ---- 补给计算（读取游戏补给 + 摆法/穿戴方案）--------------------------------
       if (route === 'GET /supply' || route === 'GET /supply/') {
         const html = renderVersionedPage(supplyPage(), consoleVersion);
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
-        res.end(html);
+        sendPage(html);
         return;
       }
       if (route === 'GET /snowball' || route === 'GET /snowball/') {
         const html = renderVersionedPage(snowballPage(), consoleVersion);
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
-        res.end(html);
+        sendPage(html);
         return;
       }
       // ---- 走江踏浪·布局分析器（离线手填盘面 + 两轮前瞻求解，不连接游戏）--------
       if (route === 'GET /snowball-lab' || route === 'GET /snowball-lab/') {
         const html = renderVersionedPage(snowballLabPage(), consoleVersion);
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
-        res.end(html);
+        sendPage(html);
         return;
       }
       if (route === 'GET /api/supply') {
