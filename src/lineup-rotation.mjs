@@ -102,6 +102,12 @@ export function createLineupRotationTask() {
           status: 'pending', reason: '等待执行' })),
       };
       (async () => {
+        // A batch is one lineup's slice of one round. A transient failure in a
+        // single battle must not cancel the remaining lineups and rounds; only
+        // a stop signal, a pending lineup restore, or a repeated error storm
+        // ends the whole rotation.
+        const MAX_BATCH_ERRORS = 3;
+        let consecutiveErrors = 0;
         try {
           const { client, player, config, schedule, makeExecutor, enabled, wait, beforeBattle } = await open();
           roundsLoop:
@@ -142,27 +148,59 @@ export function createLineupRotationTask() {
                   state.completedBattles++;
                   state.wins += won ? 1 : 0;
                   state.failures += won ? 0 : 1;
-                  step.reason = `第 ${stage} 关${won ? '胜利' : '未通关'} · 本轮 ${step.roundBattles}/${step.count} 次`;
-                  state.reason = `第 ${round}/${rounds} 轮 · ${step.name}：${step.reason}`;
+                  // Keep the reason qualitative; the numeric progress is shown
+                  // once, by the UI, to avoid two competing "本轮 x/y 次" texts.
+                  step.reason = `第 ${stage} 关${won ? '胜利' : '未通关'}`;
+                  state.reason = `第 ${round}/${rounds} 轮 · ${step.name}：本轮 ${step.roundBattles}/${step.count} 次 · ${step.reason}`;
                   onProgress({ type: 'battle', step: { ...step }, index, round, stage, won });
                 },
               };
-              const result = mode === 'trial'
-                ? await runTrialStages(client, player, config, plan.raidId, options)
-                : await runStages(client, player, config, options);
-              step.reason = result.reason;
-              if (step.roundBattles !== step.count) {
+              let result;
+              try {
+                result = mode === 'trial'
+                  ? await runTrialStages(client, player, config, plan.raidId, options)
+                  : await runStages(client, player, config, options);
+              } catch (error) {
+                // Stop / lineup-recovery errors must still end the whole run.
+                if (signal.aborted || error.lineupRestorePending || error.name === 'AbortError') throw error;
+                consecutiveErrors++;
+                step.status = 'error';
+                step.reason = `本批次中断：${error.message}`;
+                state.reason = `第 ${round}/${rounds} 轮 · ${step.name} 出错（本轮已完成 ${step.roundBattles}/${step.count} 次）：${error.message}`;
+                onProgress({ type: 'step-error', step: { ...step }, index, round, error: error.message });
+                if (consecutiveErrors >= MAX_BATCH_ERRORS) {
+                  state.reason = `连续 ${consecutiveErrors} 个阵容批次出错，已停止轮换：${error.message}`;
+                  onError?.(error);
+                  break roundsLoop;
+                }
+                continue;
+              }
+              consecutiveErrors = 0;
+              if (step.roundBattles >= step.count) {
+                step.status = 'done';
+                step.reason = '本轮已达成设定次数';
+                state.reason = `${step.name}本轮已完成 ${step.roundBattles} 次挑战`;
+                onProgress({ type: 'step-done', step: { ...step }, index, round });
+              } else if (result.reachedLimit) {
+                // The executor says it reached its cap but fewer battle reports
+                // arrived. Treat it as a finished batch rather than cancelling
+                // every remaining lineup because of a counting mismatch.
+                step.status = 'done';
+                step.reason = `执行器已达上限，收到 ${step.roundBattles}/${step.count} 次战报`;
+                state.reason = `${step.name}：${step.reason}`;
+                onProgress({ type: 'step-done', step: { ...step }, index, round });
+              } else {
+                // Only a genuine early stop (cleared trial, low level, streak
+                // limit, ...) ends the run.
                 step.status = 'stopped';
-                state.reason = `${step.name}提前结束：${result.reason}`;
+                step.reason = result.reason || '未完成本轮次数';
+                state.reason = `${step.name}提前结束（本轮 ${step.roundBattles}/${step.count} 次）：${step.reason}`;
                 break roundsLoop;
               }
-              step.status = 'done';
-              state.reason = `${step.name}本轮已完成 ${step.count} 次挑战`;
-              onProgress({ type: 'step-done', step: { ...step }, index, round });
             }
           }
           if (state.steps.every(step => step.status === 'done')) {
-            state.reason = `全部完成：${rounds} 轮 × ${state.perRoundBattles} 次 = ${state.completedBattles} 次，胜 ${state.wins} 次，负 ${state.failures} 次`;
+            state.reason = `全部完成：${rounds} 轮 × ${state.perRoundBattles} 次/轮 = ${state.completedBattles} 次挑战（胜 ${state.wins} 次，负 ${state.failures} 次）`;
           }
         } catch (error) {
           const step = state.steps[state.activeIndex];
@@ -178,7 +216,9 @@ export function createLineupRotationTask() {
           }
           if (!signal.aborted || state.lineupRestorePending) onError?.(error);
         } finally {
-          if (signal.aborted && !state.lineupRestorePending) state.reason = signal.reason?.message || '轮换挑战已停止';
+          if (signal.aborted && !state.lineupRestorePending) {
+            state.reason = `${signal.reason?.message || '轮换挑战已停止'}（已完成 ${state.completedBattles}/${state.totalBattles} 次挑战，胜 ${state.wins} 次，负 ${state.failures} 次）`;
+          }
           controller = null;
           state.running = state.stopping = false;
           state.activeIndex = -1;

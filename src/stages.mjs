@@ -23,10 +23,14 @@ export async function runStages(client, player, config, {
   let stage;
   let wins = 0;
   let failures = 0;
+  // `failures` is a *streak* (reset on a win) for maxFailures. The battle cap
+  // needs its own total: wins + streak would undercount interleaved results
+  // and let a batch run past the requested number of challenges.
+  let battles = 0;
   for (;;) {
     signal?.throwIfAborted();
-    if (wins >= maxWins) return { wins, reachedLimit: true, reason: `本次已通过 ${wins} 关` };
-    if (wins + failures >= maxBattles) return { wins, reachedLimit: true, reason: `本次已完成 ${wins + failures} 次挑战` };
+    if (wins >= maxWins) return { wins, battles, reachedLimit: true, reason: `本次已通过 ${wins} 关` };
+    if (battles >= maxBattles) return { wins, battles, reachedLimit: true, reason: `本次已完成 ${battles} 次挑战` };
     const result = await schedule(async () => {
       signal?.throwIfAborted();
       if (!enabled() || client.connected === false) throw new Error('账号状态已变化，主线推关已停止');
@@ -63,14 +67,15 @@ export async function runStages(client, player, config, {
           wins++;
           failures = 0;
         } else failures++;
+        battles++;
         // 战果在恢复阵容前确认，恢复失败仍保留实际进度和连败计数。
-        onBattle({ stage, won, wins, failures });
+        onBattle({ stage, won, wins, failures, battles });
         return { won };
       }, { mode: 'mainline', stage, signal, enabled, onLineupPhase });
     });
-    if (result.reason) return { wins, reason: result.reason };
+    if (result.reason) return { wins, battles, reason: result.reason };
     if (!result.won) {
-      if (failures >= maxFailures) return { wins, reason: `第 ${stage} 关连续战败 ${failures} 次，已停止` };
+      if (failures >= maxFailures) return { wins, battles, reason: `第 ${stage} 关连续战败 ${failures} 次，已停止` };
       continue;
     }
     stage++;

@@ -1304,7 +1304,7 @@ function paintRotationControls() {
   $('rotation-raid').disabled = rotationBusy || mode !== 'trial';
   $('rotation-rounds').disabled = rotationBusy;
   $('rotation-raid-field').classList.toggle('hidden', mode !== 'trial');
-  $('rotation-total').textContent = valid ? '每轮 ' + total + ' 次 · 共 ' + rounds + ' 轮 ' + overall + ' 次' : '';
+  $('rotation-total').textContent = valid ? '每轮 ' + total + ' 次挑战 · ' + rounds + ' 轮 = 共 ' + overall + ' 次挑战（含未通关）' : '';
   for (const row of $('rotation-steps').querySelectorAll('[data-rotation-row]')) {
     row.querySelector('select').disabled = rotationBusy || !current;
     row.querySelector('input').disabled = rotationBusy || !current;
@@ -1352,18 +1352,25 @@ function renderRotation(data) {
   rotationBusy = !!data.running;
   const phase = rotationPhaseText[data.lineupPhase];
   const scope = data.mode === 'trial' ? '试炼' + (data.raidName || '') : '主线';
-  const roundText = data.rounds > 1 ? '第 ' + (data.round || 0) + '/' + data.rounds + ' 轮' : '';
+  const roundText = '第 ' + (data.round || 0) + '/' + data.rounds + ' 轮';
+  const totalText = data.totalBattles
+    ? '已完成 ' + data.completedBattles + '/' + data.totalBattles + ' 次挑战'
+      + '（' + data.rounds + ' 轮 × ' + data.perRoundBattles + ' 次/轮，胜 ' + (data.wins || 0) + ' / 负 ' + (data.failures || 0) + '）'
+    : '';
   $('rotation-view').textContent = [scope,
     data.stopping ? '正在停止，等待战报和阵容恢复' : data.running ? '轮换挑战中' : '未开启',
-    roundText,
-    data.totalBattles ? '共 ' + data.completedBattles + '/' + data.totalBattles + ' 次' : '', phase,
+    roundText, totalText, phase,
     data.reason === '尚未开启' ? '' : data.reason].filter(Boolean).join('　');
   const progress = clear($('rotation-progress'));
-  const statusText = { running: '执行中', done: '已完成', stopped: '已停止', error: '失败', pending: '等待' };
+  const statusText = { running: '执行中', done: '本轮已完成', stopped: '提前结束', error: '本批次失败', pending: '等待本轮执行' };
   for (const [index, step] of (data.steps || []).entries()) {
     const line = el('div', 'dim');
+    // 本轮次数以单轮设定为分母，累计次数以「单轮次数 × 轮次」为分母，
+    // 避免多轮时把累计值误读成超出设定次数。
     line.textContent = (index + 1) + '. ' + step.name + ' · 本轮 ' + (step.roundBattles || 0) + '/' + step.count
-      + ' 次 · 累计 ' + (step.battles || 0) + ' 次 · ' + (statusText[step.status] || step.status)
+      + ' 次 · 累计 ' + (step.battles || 0) + '/' + step.count * (data.rounds || 1) + ' 次'
+      + ' · 胜 ' + (step.wins || 0) + ' / 负 ' + (step.failures || 0)
+      + ' · ' + (statusText[step.status] || step.status)
       + (step.reason && step.status !== 'pending' ? ' · ' + step.reason : '');
     progress.append(line);
   }

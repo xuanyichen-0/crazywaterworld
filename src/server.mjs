@@ -5850,11 +5850,12 @@ export function createConsole({ host = '127.0.0.1', port = 17321, onLog, recover
           return { client, player: session.player, config, schedule,
             enabled: () => !session.paused && session.generation === generation && session.client === client && client.connected,
             makeExecutor: presetId => sessionLineupExecutor(session, client, presetId) };
-        }, (error) => emit(session, 'error', `轮换挑战失败：${error.message}`),
+        }, (error) => emit(session, 'error', `轮换挑战已停止：${error.message}`),
         (event) => {
           const label = plan.mode === 'trial' ? '试炼轮换' : '主线轮换';
           if (event.type === 'round-start') emit(session, 'info', `${label}第 ${event.round}/${plan.rounds} 轮开始，每轮 ${plan.perRoundBattles} 次`);
           if (event.type === 'step-start') emit(session, 'info', `${label} ${event.round}/${plan.rounds} 轮 ${event.index + 1}/${plan.steps.length}：${event.step.name} × ${event.step.count} 次`);
+          if (event.type === 'step-error') emit(session, 'warn', `${label} ${event.round}/${plan.rounds} 轮 ${event.index + 1}/${plan.steps.length} 批次出错，已跳过并继续：${event.error}`);
           if (event.type === 'finished') emit(session, 'info', `轮换挑战结束：${event.state.reason}`);
         }));
         return;

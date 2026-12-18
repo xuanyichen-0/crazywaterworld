@@ -171,9 +171,12 @@ export async function runTrialStages(client, player, config, raidId, { maxFailur
   if (!definition) throw new Error('未知试炼副本');
   const stages = raidStages(config, raidId);
   let wins = 0, failures = 0, lastStage = null;
+  // Keep a total battle count separate from the consecutive-failure streak:
+  // the latter resets on a win and must not be used as the maxBattles cap.
+  let battles = 0;
   for (;;) {
     signal?.throwIfAborted();
-    if (wins + failures >= maxBattles) return { wins, failures, reachedLimit: true, reason: `本次已完成 ${wins + failures} 次挑战` };
+    if (battles >= maxBattles) return { wins, failures, battles, reachedLimit: true, reason: `本次已完成 ${battles} 次挑战` };
     if (!enabled() || !client.connected) throw new Error('账号状态已变化，试炼推关已停止');
     const result = await schedule(async () => {
       signal?.throwIfAborted();
@@ -207,13 +210,14 @@ export async function runTrialStages(client, player, config, raidId, { maxFailur
         if (lastStage !== battle.stage) failures = 0;
         lastStage = battle.stage;
         if (battle.won) { wins++; failures = 0; } else failures++;
-        onBattle({ ...battle, wins, failures });
+        battles++;
+        onBattle({ ...battle, wins, failures, battles });
         return battle;
       }, { mode: 'trial', raidId, stage: next.stageId, signal, enabled, onLineupPhase });
     });
-    if (result.done) return { wins, failures, reason: result.reason };
-    if (wins >= maxWins) return { wins, failures, reason: `本轮已通过 ${wins} 关，下轮继续` };
-    if (failures >= maxFailures) return { wins, failures, reason: `第 ${result.level} 关连续失败 ${failures} 次，已停止` };
+    if (result.done) return { wins, failures, battles, reason: result.reason };
+    if (wins >= maxWins) return { wins, failures, battles, reason: `本轮已通过 ${wins} 关，下轮继续` };
+    if (failures >= maxFailures) return { wins, failures, battles, reason: `第 ${result.level} 关连续失败 ${failures} 次，已停止` };
   }
 }
 
