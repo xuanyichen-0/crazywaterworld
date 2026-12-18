@@ -34,7 +34,6 @@ const accountPickerScript = readFileSync(new URL('./account-picker-ui.js', impor
 const helpTipsScript = readFileSync(new URL('./help-tips.js', import.meta.url), 'utf8');
 const chatScript = readFileSync(new URL('./chat-ui.js', import.meta.url), 'utf8');
 const chatCss = readFileSync(new URL('./chat.css', import.meta.url), 'utf8');
-const finishCss = readFileSync(new URL('./finish.css', import.meta.url), 'utf8');
 const themeScript = readFileSync(new URL('./theme-ui.js', import.meta.url), 'utf8');
 const consoleQuickScript = readFileSync(new URL('./console-quick-nav.js', import.meta.url), 'utf8');
 const consoleStoreScript = readFileSync(new URL('./ui/dist/console-store.js', import.meta.url), 'utf8');
@@ -43,22 +42,20 @@ export const PAGE = `<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect fill='%234d6bfe' width='40' height='40' rx='9'/%3E%3Cpath d='M11 20.5l6 6L29 14.5' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<title>疯狂水世界 · 控制台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect fill='%23102d39' width='40' height='40' rx='8'/%3E%3Cpath fill='%23ffbd77' d='m20 3 4 13 13 4-13 4-4 13-4-13-13-4 13-4z'/%3E%3C/svg%3E">
+<title>疯狂水世界</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f6f8fd">
+<meta name="theme-color" content="#ffffff">
 <meta name="description" content="疯狂水世界挂机控制台：账号、自动化配置、日志与运行总览。">
 <meta name="format-detection" content="telephone=no">
 <!-- iOS：添加到主屏幕后以独立窗口运行，状态栏占位不遮挡页面 -->
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="疯狂水世界">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="apple-touch-icon" sizes="180x180" href="/__icon.png">
 <script id="theme-init">${themeScript}</script>
 <style>@layer properties, theme, base, components, page, utilities; @layer page { ${consoleCss} ${settingsCss} ${lineupCss} ${siliconOverviewCss} ${resourceFieldsCss} ${chatCss} } ${componentCss}</style>
-<style id="cw-finish">${finishCss}</style>
 </head>
 <body>
 ${chrome()}

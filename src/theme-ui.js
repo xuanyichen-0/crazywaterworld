@@ -10,8 +10,7 @@
       const saved = localStorage.getItem(storageKey);
       if (Object.hasOwn(labels, saved)) return saved;
     } catch {}
-    // 蓝白为主视觉：无历史偏好时默认白天，用户仍可在页头切换跟随系统/黑夜。
-    return 'light';
+    return 'system';
   }
 
   let mode = readMode();
@@ -19,7 +18,7 @@
   function applyTheme() {
     const dark = mode === 'dark' || (mode === 'system' && systemTheme.matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    document.querySelector('meta[name="theme-color"]').content = dark ? '#12141c' : '#f6f8fd';
+    document.querySelector('meta[name="theme-color"]').content = dark ? '#0a0a0a' : '#ffffff';
     renderControls();
   }
 

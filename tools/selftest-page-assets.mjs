@@ -86,14 +86,14 @@ try {
     assert.ok(html.length < PAGE.length / 3, `瘦 HTML 应远小于源文档：${html.length} vs ${PAGE.length}`);
     assert.ok(home.body.length < Buffer.byteLength(PAGE) / 8, 'gzip 首屏应显著变小');
     assert.equal((html.match(/<script src="\/__assets\//g) || []).length, 1);
-    assert.equal((html.match(/<link rel="stylesheet" href="\/__assets\//g) || []).length, 2);
+    assert.equal((html.match(/<link rel="stylesheet" href="\/__assets\//g) || []).length, 1);
     assert.ok(!html.includes('@layer properties, theme, base'), '大段样式已不在 HTML 里');
     assert.ok(html.includes('<script id="theme-init">'), '主题初始化仍在首屏');
     assert.ok(html.includes('id="tab-overview"'), 'SSR 骨架保留');
   });
 
   await test('外链资源内容完整可解析，带 immutable / nosniff / Vary', async () => {
-    assert.equal(expected.assets.size, 3);
+    assert.equal(expected.assets.size, 2);
     for (const asset of expected.assets.values()) {
       const res = await request(asset.url);
       assert.equal(res.status, 200, asset.url);
