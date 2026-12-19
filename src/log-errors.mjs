@@ -20,6 +20,14 @@ const promptLabels = new Map([
   ['breed queue full', '海兽培育队列已满，等待完成并领取后再培育'],
 ]);
 
+// LoginResponse.result 的非 0 原因由服务器以英文给出。旧翻译只保留结果码，
+// 把最有排障价值的 "timestamp expired" 丢掉了，页面只会显示「结果码 2」，
+// 让人误以为是协议变更。这里把已知原因翻成可执行的提示，原文仍留在 detail。
+const loginReasonLabels = new Map([
+  ['timestamp expired', '登录凭证已过期，请在账号页重新采集凭证后再连接'],
+  ['invalid_grant', '登录授权已失效，请重新扫码或重新采集凭证'],
+]);
+
 const connectionLabels = new Map([
   ['login timeout', '登录超时，游戏服务器未及时回应'],
   ['already connected', '账号已连接游戏'],
@@ -53,8 +61,11 @@ export function describeLogError(message, context) {
     })
     .replace(/\bserver prompt:\s*([^\n]+)/g, (_, reason) => explainPrompt(reason.trim(), context))
     .replace(/\blogin rejected: result=(\d+)([^\n]*)/g, (_, code, reason) => {
+      const raw = reason.trim();
+      const known = [...loginReasonLabels].find(([key]) => raw.includes(key));
+      if (known) return known[1] + '（结果码 ' + code + '）';
       const label = code === '1' ? '游戏服务器维护中，暂时无法登录' : '游戏服务器拒绝登录（结果码 ' + code + '）';
-      return /[\u4e00-\u9fff]/.test(reason) ? label + '：' + reason.trim() : label;
+      return /[\u4e00-\u9fff]/.test(raw) ? label + '：' + raw : label;
     })
     .replace(/\bsocket closed during login: (\d+)[^\n]*/g, (_, code) => '登录时连接已断开（状态码 ' + code + '）')
     .replace(/\bunexpected auth reply: \w+/g, '登录时收到意外的服务器回复')
