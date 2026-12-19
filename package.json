@@ -45,6 +45,7 @@
     "test:wechat-native": "node tools/run-tests.mjs wechat-native",
     "test:wechat": "node tools/selftest-wechat-capture.mjs && node tools/selftest-wechat-cli.mjs",
     "capture": "node tools/capture-credentials.mjs",
+  "refresh:credentials": "node tools/refresh-credentials.mjs",
     "capture:douyin": "node tools/capture-douyin-login.mjs",
     "sync-config": "node tools/sync-config.mjs",
     "sync-resources": "node tools/sync-resources.mjs",

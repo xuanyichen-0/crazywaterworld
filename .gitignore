@@ -30,6 +30,9 @@ logs-hub/
 hub/new-users-*.txt
 hub/password-reset-*.txt
 
+# 每日凭证重采用的 APP 账号密码清单（勿入库）
+tools/refresh-credentials.local.json
+
 # 用户表历史备份（含 salt/hash）与自动重连修复时的账号数据快照
 hub/users.json.bak*
 hub/backup-*/
