@@ -228,10 +228,10 @@
       </div>
       <div class="line">
         <span>自定义</span>
-        <input id="layoutCustom" type="text" placeholder="留空则用参照楼层；格式 家具ID:位置，如 101:1,103:3">
+        <input id="layoutCustom" type="text" placeholder="留空则用参照楼层；格式 家具ID:位置，如 30001:0,50001:34603362">
       </div>
     </div>
-    <div class="home-note" style="margin:0">以参照楼层的现有分布为目标：本层多余的家具收回仓库，同款家具从其他层调入或不换层移位；只使用已有家具，绝不购买。客户端套装配置表未随协议包提供，故用「复制楼层 / 自定义位置」代替套装参考图。</div>
+    <div class="home-note" style="margin:0">以参照楼层的现有分布为目标：本层多余的家具收回仓库，同款家具从其他层调入或不换层移位；只使用已有家具，绝不购买。位置编号是游戏下发的编码数字（下方卡片里可看到），推荐直接选参照楼层而不手填。客户端套装配置表未随协议包提供，故用「复制楼层 / 自定义位置」代替套装参考图。</div>
     <div class="log" id="layoutPlan" hidden></div>
   </div>
   <div id="homeCards" class="home-grid"></div>
@@ -1615,7 +1615,8 @@ async function layoutRequest(apply) {
     // 应用前总是重新拉一份最新方案，并让用户看清要收回/移位哪些家具。
     const plan = await api('/api/homeland/layout', { method: 'POST', body: JSON.stringify(body) });
     const brief = planText(plan);
-    showPlan(brief);
+    showPlan(plan.blocked ? '✗ ' + plan.blocked + '\n\n' + brief : brief);
+    if (plan.blocked) { toast(plan.blocked, true); return; }
     if (!apply) { toast('已生成布置方案'); return; }
     const steps = plan.needMove + plan.remove.length;
     if (!steps) { toast('当前布局已符合目标，无需改动'); return; }

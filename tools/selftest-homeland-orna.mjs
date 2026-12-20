@@ -80,6 +80,22 @@ test('同层同款位置不对时走原位调整，且不重复占用同一件�
   assert.equal(dup.targetCount, 1, '重复目标位置只计一次');
 });
 
+test('位置 0 是合法格位，不能被当成空值过滤', () => {
+  const orna = [
+    { ornaId: 30001, floor: 1, pos: 0, index: 2 },
+    { ornaId: 40001, floor: 1, pos: 0, index: 1 },
+    { ornaId: 50001, floor: 2, pos: 3, index: 4 },
+  ];
+  const plan = planFloorLayout(orna, { floor: 1,
+    target: [{ ornaId: 30001, pos: 0 }, { ornaId: 50001, pos: 0 }] });
+  assert.equal(plan.targetCount, 2);
+  assert.deepEqual(plan.keep, [{ ornaId: 30001, pos: 0 }]);
+  assert.equal(plan.moveIn.length, 1);
+  assert.equal(plan.moveIn[0].pos, 0);
+  assert.deepEqual(plan.remove.map(p => p.ornaId), [40001]);
+  assert.deepEqual(targetFromFloor(orna, 1).map(p => p.pos), [0, 0]);
+});
+
 test('空数据与无效输入不抛错', () => {
   assert.equal(summarizeHomeland(null).ornaCount, 0);
   assert.equal(summarizeHomeland({ orna: null }).floors.length, 0);
@@ -187,6 +203,18 @@ test('同层调整先收回再从仓库摆放（不带 fromFloor），服务拒�
   assert.equal(partial.done.length, 1, '收回已完成');
   assert.equal(partial.failed.length, 1);
   assert.equal(partial.applied, true, '部分完成也要如实汇报');
+});
+
+test('目标为空时拒绝执行，不会把整层家具收回仓库', async () => {
+  const client = fakeClient(ORNA);
+  const preview = await applyFloorLayout(client, { floor: 1, target: [] });
+  assert.equal(preview.targetCount, 0);
+  assert.equal(preview.remove.length, 2);
+  assert.match(preview.blocked, /拒绝执行/);
+  const applied = await applyFloorLayout(client, { floor: 1, target: [], apply: true });
+  assert.equal(applied.applied, false);
+  assert.equal(applied.done.length, 0);
+  assert.deepEqual(client.calls.map(c => c.name), ['HomelandRequest', 'HomelandRequest']);
 });
 
 test('单次操作上限之外的条目只跳过、不静默执行', async () => {

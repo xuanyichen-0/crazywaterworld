@@ -64,7 +64,8 @@ export function planFloorLayout(orna, { floor, target = [] } = {}) {
   const targetIds = new Map();
   for (const item of wanted) {
     const ornaId = num(item?.ornaId), pos = num(item?.pos);
-    if (!ornaId || !pos) continue;
+    // 位置编号从 0 开始（真实数据里大量 pos=0），不能用 !pos 判空。
+    if (!ornaId || !Number.isInteger(pos) || pos < 0) continue;
     const key = `${ornaId}:${pos}`;
     if (targetIds.has(key)) continue;
     targetIds.set(key, true);
@@ -118,7 +119,13 @@ export async function applyFloorLayout(client, { floor, target = [], apply = fal
   const body = await read();
   const orna = Array.isArray(body?.orna) ? body.orna : [];
   const plan = planFloorLayout(orna, { floor, target });
-  const result = { ...plan, applied: false, mode: apply ? 'apply' : 'preview', done: [], failed: [], skipped: [] };
+  const result = { ...plan, applied: false, mode: apply ? 'apply' : 'preview',
+    blocked: null, done: [], failed: [], skipped: [] };
+  // 目标布局为空时，规划结果会变成「把整层家具全收回仓库」。宁可拒绝也不执行。
+  if (!plan.targetCount) {
+    result.blocked = '目标布局为空或位置无效，已拒绝执行（避免把整层家具收回仓库）';
+    return result;
+  }
   if (!apply) return result;
   const capped = Math.max(1, Math.min(60, num(limit) || 40));
   const steps = [
