@@ -176,6 +176,23 @@
   .selbar .hint { flex: 1; min-width: 160px; }
   .autoline { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12.5px; }
   .autoline input { width: auto; }
+  [hidden] { display: none !important; }
+  .tabs { display: flex; gap: 4px; padding: 4px; margin-bottom: 14px; border-radius: 10px;
+    background: var(--card); border: 1px solid var(--line); }
+  .tabs button { flex: 1; padding: 8px; font: inherit; font-weight: 600; color: var(--muted);
+    background: transparent; border: 0; border-radius: 8px; cursor: pointer; }
+  .tabs button.on { color: var(--text); background: var(--bg); box-shadow: 0 1px 5px rgba(0,0,0,.08); }
+  .home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .home-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .home-card h3 { margin: 0 0 8px; font-size: 13px; font-weight: 650; }
+  .home-kv { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--muted); padding: 3px 0; }
+  .home-kv b { color: var(--text); font-weight: 600; }
+  .home-note { margin: 12px 0 0; font-size: 12px; color: var(--muted); line-height: 1.7; }
+  .home-tools { margin-bottom: 14px; }
+  .home-tools .actions { margin: 10px 0 6px; }
+  .home-tools .line > select { flex: 0 0 auto; width: auto; }
+  #layoutCustom { flex: 1 1 240px; width: auto; }
+  #layoutPlan { margin-top: 4px; max-height: 220px; }
 </style>
 </head>
 <body>
@@ -192,10 +209,39 @@
   <a href="/"><button>返回控制台</button></a>
 </div>
 
+<div class="tabs">
+  <button type="button" id="tabHome">家园</button>
+  <button type="button" id="tabWorkshop" class="on">工坊</button>
+</div>
+
+<div id="homeView" hidden>
+  <div class="panel home-tools">
+    <h2>楼层一键布置</h2>
+    <div class="actions">
+      <div class="line">
+        <span>目标楼层</span>
+        <select id="layoutFloor"></select>
+        <span>参照布局</span>
+        <select id="layoutSource"></select>
+        <button id="layoutPreview">预览方案</button>
+        <button class="primary" id="layoutApply">应用布置</button>
+      </div>
+      <div class="line">
+        <span>自定义</span>
+        <input id="layoutCustom" type="text" placeholder="留空则用参照楼层；格式 家具ID:位置，如 101:1,103:3">
+      </div>
+    </div>
+    <div class="home-note" style="margin:0">以参照楼层的现有分布为目标：本层多余的家具收回仓库，同款家具从其他层调入或不换层移位；只使用已有家具，绝不购买。客户端套装配置表未随协议包提供，故用「复制楼层 / 自定义位置」代替套装参考图。</div>
+    <div class="log" id="layoutPlan" hidden></div>
+  </div>
+  <div id="homeCards" class="home-grid"></div>
+  <p class="home-note" id="homeNote">家园概况来自游戏家园数据。</p>
+</div>
+
 <div class="stats" id="stats"></div>
 <div class="panel" id="notice" hidden style="border-color:var(--warn); margin-bottom:14px"></div>
 
-<div class="layout">
+<div class="layout" id="workshopLayout">
   <div class="panel">
     <h2>棋盘 <span class="hint" id="boardHint"></span></h2>
     <div class="board" id="board"></div>
@@ -1470,6 +1516,146 @@ load().then(() => {
   document.getElementById('retryLoad').onclick = () => location.reload();
   log('加载失败：' + error.message);
 });
+
+// ---- 家园 / 工坊 双标签 -----------------------------------------------------
+// 工坊是原来的 DualCombine 棋盘；家园从 HomelandResponse 读取等级、楼层与家具分布。
+let homeView = null;
+let homeBusy = false;
+
+// 切换标签时重建楼层下拉，但尽量保留用户已选的值。
+function renderHomeControls(view) {
+  const floors = view.floors || [];
+  const opened = Number(view.openedFloors) || 0;
+  const options = [];
+  for (let n = 1; n <= Math.max(opened, ...floors.map(f => Number(f.floor) || 0)); n += 1) options.push(n);
+  const fill = (id, keep) => {
+    const sel = $(id);
+    sel.innerHTML = options.map(n => '<option value="' + n + '">第 ' + n + ' 层</option>').join('');
+    if (keep && options.includes(Number(keep))) sel.value = String(keep);
+  };
+  fill('layoutFloor', $('layoutFloor').value);
+  fill('layoutSource', $('layoutSource').value);
+  if (!$('layoutSource').value && options.length > 1) $('layoutSource').value = String(options[1]);
+  for (const id of ['layoutPreview', 'layoutApply']) $(id).disabled = !options.length;
+}
+
+async function loadHome() {
+  const box = $('homeCards');
+  box.innerHTML = '<div class="home-card"><h3>读取中…</h3></div>';
+  try {
+    const view = await api('/api/homeland/overview');
+    homeView = view;
+    const cards = [{
+      title: '家园概况',
+      rows: [['家园等级', view.level], ['已开放楼层', view.openedFloors], ['科技等级', view.techLevel],
+        ['家具件数', view.ornaCount], ['当前任务', view.taskCount], ['驻守英雄', view.heroCount]],
+    }];
+    for (const floor of view.floors || []) {
+      cards.push({ title: '第 ' + floor.floor + ' 层 · ' + floor.count + ' 件',
+        rows: (floor.pieces || []).map(piece => ['位置 ' + piece.pos, '家具 ' + piece.ornaId]) });
+    }
+    box.innerHTML = cards.map(card => '<div class="home-card"><h3>' + esc(card.title) + '</h3>' +
+      (card.rows.length ? card.rows.map(row => '<div class="home-kv"><span>' + esc(row[0]) +
+        '</span><b>' + esc(row[1]) + '</b></div>').join('')
+        : '<div class="home-kv"><span>暂无摆放家具</span></div>') + '</div>').join('');
+    $('homeNote').textContent = '已同步 ' + (view.floors || []).length + ' 层家具分布。楼层一键布置只会使用已有家具，缺件会列出但不会购买。';
+    renderHomeControls(view);
+  } catch (error) {
+    box.innerHTML = '<div class="home-card"><h3>家园数据读取失败</h3><div class="home-kv"><span>' +
+      esc(error.message) + '</span></div></div>';
+  }
+}
+
+// 目标布局来源：自定义文本优先，否则复制参照楼层的现有 {ornaId,pos} 分布。
+function layoutTarget() {
+  const custom = ($('layoutCustom').value || '').trim();
+  if (custom) {
+    const target = [];
+    for (const part of custom.split(/[,，\s]+/).filter(Boolean)) {
+      const hit = /^(\d+)\s*[:：]\s*(\d+)$/.exec(part);
+      if (!hit) throw new Error('自定义格式不对：' + part + '，应为 家具ID:位置');
+      target.push({ ornaId: Number(hit[1]), pos: Number(hit[2]) });
+    }
+    return target;
+  }
+  const source = Number($('layoutSource').value);
+  const floor = (homeView?.floors || []).find(row => Number(row.floor) === source);
+  return (floor?.pieces || []).map(piece => ({ ornaId: piece.ornaId, pos: piece.pos }));
+}
+
+function planText(plan) {
+  return [
+    '第 ' + plan.floor + ' 层：现有 ' + plan.actualCount + ' 件 → 目标 ' + plan.targetCount + ' 件',
+    '保留 ' + plan.keep.length + ' 件 · 移位/调入 ' + plan.needMove + ' 件 · 收回 ' + plan.remove.length + ' 件 · 缺件 ' + plan.needNew + ' 件（不购买）',
+    plan.moveIn.length ? '移位：' + plan.moveIn.map(p => p.ornaId + '→' + p.pos +
+      (p.fromFloor !== plan.floor ? '（来自第 ' + p.fromFloor + ' 层）' : '（本层）')).join('、') : '',
+    plan.remove.length ? '收回：' + plan.remove.map(p => p.ornaId + '@' + p.pos).join('、') : '',
+    plan.missing.length ? '缺少：' + plan.missing.map(p => p.ornaId + '@' + p.pos).join('、') : '',
+  ].filter(Boolean).join('\n');
+}
+
+function showPlan(text) {
+  const el = $('layoutPlan');
+  el.hidden = false;
+  el.textContent = text;
+}
+
+async function layoutRequest(apply) {
+  if (homeBusy) return;
+  let target;
+  try { target = layoutTarget(); }
+  catch (error) { toast(error.message, true); return; }
+  const floor = Number($('layoutFloor').value);
+  if (!floor) { toast('请先选择目标楼层', true); return; }
+  if (!target.length) { toast('目标布局为空：参照楼层没有家具，或自定义列表未填', true); return; }
+  homeBusy = true;
+  for (const id of ['layoutPreview', 'layoutApply']) $(id).disabled = true;
+  try {
+    const body = { floor, target };
+    // 应用前总是重新拉一份最新方案，并让用户看清要收回/移位哪些家具。
+    const plan = await api('/api/homeland/layout', { method: 'POST', body: JSON.stringify(body) });
+    const brief = planText(plan);
+    showPlan(brief);
+    if (!apply) { toast('已生成布置方案'); return; }
+    const steps = plan.needMove + plan.remove.length;
+    if (!steps) { toast('当前布局已符合目标，无需改动'); return; }
+    if (!confirm('把第 ' + floor + ' 层按方案布置？\n\n' + brief +
+      '\n\n会收回 ' + plan.remove.length + ' 件到仓库、移位/调入 ' + plan.needMove + ' 件；缺件不会购买。')) return;
+    const result = await api('/api/homeland/layout', {
+      method: 'POST', body: JSON.stringify({ ...body, apply: true, confirm: true }),
+    });
+    const lines = [brief, '',
+      '执行：成功 ' + (result.done || []).length + ' 步，失败 ' + (result.failed || []).length +
+        ' 步，跳过 ' + (result.skipped || []).length + ' 步'];
+    for (const step of result.failed || []) lines.push('✗ ' + step.kind + ' 家具 ' + step.ornaId + '：' + step.error);
+    for (const step of result.skipped || []) lines.push('· 家具 ' + step.ornaId + '：' + step.reason);
+    showPlan(lines.join('\n'));
+    toast(result.failed?.length ? '布置中断，请看方案详情' : '楼层布置完成', Boolean(result.failed?.length));
+    await loadHome();
+  } catch (error) {
+    showPlan('✗ ' + error.message);
+    toast(error.message, true);
+  } finally {
+    homeBusy = false;
+    if (homeView) renderHomeControls(homeView);
+  }
+}
+$('layoutPreview').onclick = () => layoutRequest(false);
+$('layoutApply').onclick = () => layoutRequest(true);
+
+let noticeHiddenBefore = true;
+function setView(which) {
+  const home = which === 'home';
+  if (home) noticeHiddenBefore = $('notice').hidden;
+  $('tabHome').className = home ? 'on' : '';
+  $('tabWorkshop').className = home ? '' : 'on';
+  $('homeView').hidden = !home;
+  for (const id of ['stats', 'workshopLayout']) $(id).hidden = home;
+  $('notice').hidden = home ? true : noticeHiddenBefore;
+  if (home) { clearTimeout(autoTimer); loadHome(); } else scheduleAuto();
+}
+$('tabHome').addEventListener('click', () => setView('home'));
+$('tabWorkshop').addEventListener('click', () => setView('workshop'));
 </script>
 </body>
 </html>

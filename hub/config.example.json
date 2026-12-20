@@ -2,5 +2,12 @@
   "host": "0.0.0.0",
   "port": 8080,
   "secureCookie": false,
-  "prewarm": []
+  "prewarm": [],
+  "brand": {
+    "title": "疯狂水世界",
+    "subtitle": "挂机控制台 · 让托管更省心"
+  },
+  "registration": {
+    "days": 365
+  }
 }

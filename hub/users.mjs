@@ -80,7 +80,7 @@ export function createUserStore(file) {
       return Boolean(load().users[username]);
     },
 
-    add({ username, password, displayName, port, note = '' }) {
+    add({ username, password, displayName, port, note = '', expiresAt = null }) {
       assertUsername(username);
       assertPassword(password);
       const store = load();
@@ -94,6 +94,9 @@ export function createUserStore(file) {
         note,
         createdAt: new Date().toISOString(),
         lastLoginAt: null,
+        // 自助注册按邀请码授予的有效期；管理员建的账号没有这个字段＝长期有效。
+        ...(Number.isFinite(Number(expiresAt)) && Number(expiresAt) > 0
+          ? { expiresAt: new Date(Number(expiresAt)).toISOString() } : {}),
       };
       store.users[username] = record;
       save(store);

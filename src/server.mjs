@@ -41,6 +41,7 @@ import {watchFleetMaintenance,fleetMaintenanceEnabled} from './fleet-maintenance
 import {watchFleetSpeed,readFleetSpeed,planFleetSpeed,fleetSpeedEnabled} from './fleet-speed.mjs';
 import { previewManualFleetSpeed, runManualFleetSpeed } from './manual-fleet-speed.mjs';
 import { homelandPage, pull as pullHomeland, stateOf as stateHomeland, movePiece as moveHomelandPiece, usePiece as useHomelandPiece, takeFromWarehouse as takeHomelandWarehouse, putToWarehouse as putHomelandWarehouse, runMerges as runHomelandMerges, runUnlocks as runHomelandUnlocks, runOrders as runHomelandOrders, runProduce as runHomelandProduce, claimDailyStamina as claimHomelandDailyStamina, claimPaidStamina as claimHomelandPaidStamina, fetchShop as fetchHomelandShop, buyShopProduct as buyHomelandShopProduct, refreshShop as refreshHomelandShop, craftToTarget as craftHomelandTarget, craftOrder as craftHomelandOrder, runBestOrder as runHomelandBestOrder, takeFromChest as takeHomelandChest, drainChests as drainHomelandChests } from './homeland.mjs';
+import { applyFloorLayout, homelandOverview } from './homeland-orna.mjs';
 import {observeOwnedFleets,ownedFleetCatalog} from './fleet-catalog.mjs';
 import { snowballPage, snowballView, planSnowballStep, describeSnowballAction, applySnowballAction, startSnowballSession, claimSnowballRewards, runSnowballSolve } from './snowball.mjs';
 import { snowballLabPage } from './snowball-lab-page.mjs';
@@ -2656,6 +2657,29 @@ export function createConsole({ host = '127.0.0.1', port = 17321, onLog, recover
         const board = await pullHomeland(client);
         // 体力/钻石不在 Info 响应里，单独从资源列表取；取不到不影响棋盘主流程。
         json(await stateHomeland(client, board));
+        return;
+      }
+      // 家园概况（只读）：等级、已开放楼层、科技等级与每层家具分布。
+      // 与 /api/homeland 的工坊棋盘分开，供「家园 / 工坊」双标签的家园页使用。
+      if (route === 'GET /api/homeland/overview') {
+        const { session: overviewSession, account: overviewAccount } = scoped_(parsed);
+        const client = await ensureConnected(overviewSession, overviewAccount);
+        json(await homelandOverview(client));
+        return;
+      }
+      // 楼层一键布置：不传 apply 时只算方案（只读），apply:true 才会改游戏状态。
+      // 目标方案由页面从「复制某层布局」或自定义列表给出，仓库没有套装配置表。
+      if (route === 'POST /api/homeland/layout') {
+        const payload = jsonBody();
+        const floor = Number(payload.floor);
+        if (!Number.isInteger(floor) || floor < 1 || floor > 99) throw new Error('缺少有效的目标楼层');
+        const target = Array.isArray(payload.target) ? payload.target : [];
+        if (target.length > 60) throw new Error('目标布局最多 60 件');
+        if (payload.apply === true) needConfirm(payload);
+        const { session: layoutSession, account: layoutAccount } = scoped_(parsed);
+        const client = await ensureConnected(layoutSession, layoutAccount);
+        json(await applyFloorLayout(client, { floor, target, apply: payload.apply === true,
+          limit: Number(payload.limit) || 40 }));
         return;
       }
       if (route === 'POST /api/homeland/move') {

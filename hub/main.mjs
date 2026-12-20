@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createGateway } from './gateway.mjs';
 import { createInstanceManager } from './instances.mjs';
 import { createUserStore } from './users.mjs';
+import { createRegistration } from './registration.mjs';
 
 const hubDir = import.meta.dirname;
 const rootDir = path.resolve(hubDir, '..');
@@ -12,6 +13,8 @@ const paths = {
   users: path.join(hubDir, 'users.json'),
   sessions: path.join(hubDir, 'sessions.json'),
   config: path.join(hubDir, 'config.json'),
+  invites: path.join(hubDir, 'invite-codes.json'),
+  announcements: path.join(hubDir, 'announcements.json'),
   dataRoot: path.join(rootDir, 'data-users'),
   logRoot: path.join(rootDir, 'logs-users'),
 };
@@ -52,6 +55,18 @@ async function main() {
     users,
   });
 
+  const registration = createRegistration(paths.invites, users,
+    { defaultDays: Number(config.registration?.days) || 365 });
+  let announcement = null;
+  if (fs.existsSync(paths.announcements)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(paths.announcements, 'utf8'));
+      if (Array.isArray(parsed.items) && parsed.items.length) announcement = parsed;
+    } catch (error) {
+      console.error(`更新说明读取失败：${error.message}`);
+    }
+  }
+
   const gateway = createGateway({
     users,
     instances,
@@ -59,6 +74,9 @@ async function main() {
     port: config.port,
     sessionFile: paths.sessions,
     secureCookie: Boolean(config.secureCookie),
+    registration,
+    announcement,
+    brand: config.brand ?? undefined,
   });
 
   let url = '';

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { expiryText } from './registration.mjs';
 
 const SESSION_COOKIE = 'cw_session';
 const SESSION_TTL_MS = 7 * 24 * 3600 * 1000;
@@ -51,49 +52,93 @@ function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 }
 
-function loginPage({ error = '', notice = '', next = '/' } = {}) {
+export const DEFAULT_BRAND = { title: '疯狂水世界', subtitle: '挂机控制台 · 让托管更省心' };
+
+// 登录/注册同页切换：管理员分配账号之外，也支持凭邀请码自助注册。
+// 纯前端切 tab，不引入任何外部资源；错误信息与 next 都做 HTML 转义。
+function loginPage({ error = '', notice = '', next = '/', mode = 'login', brand = DEFAULT_BRAND,
+  registrationEnabled = false, values = {} } = {}) {
+  const register = mode === 'register';
+  const title = String(brand?.title || DEFAULT_BRAND.title);
+  const subtitle = String(brand?.subtitle || DEFAULT_BRAND.subtitle);
+  const val = key => escapeHtml(values[key] ?? '');
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>登录 · 挂机控制台</title>
+<title>${register ? '注册' : '登录'} · ${escapeHtml(title)}</title>
 <style>
-  :root { color-scheme: light dark; }
+  :root { color-scheme: light; }
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
     font: 14px/1.6 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
-    background: #f4f4f2; color: #1c1c1a; }
-  @media (prefers-color-scheme: dark) { body { background: #17171a; color: #ececea; } }
-  form { width: 100%; max-width: 340px; display: grid; gap: 14px; padding: 28px 24px;
-    border: 1px solid rgba(128,128,128,.28); border-radius: 14px; background: rgba(255,255,255,.5); }
-  @media (prefers-color-scheme: dark) { form { background: rgba(255,255,255,.04); } }
-  h1 { margin: 0 0 4px; font-size: 16px; font-weight: 500; }
-  label { display: grid; gap: 6px; font-size: 12px; opacity: .72; }
-  input { padding: 9px 11px; font: inherit; color: inherit; background: transparent;
-    border: 1px solid rgba(128,128,128,.38); border-radius: 8px; }
-  input:focus { outline: 2px solid rgba(90,140,220,.55); outline-offset: 1px; }
-  button { padding: 10px; font: inherit; font-weight: 500; color: #fff; background: #3568c4;
-    border: 0; border-radius: 8px; cursor: pointer; }
-  button:hover { background: #2d5aae; }
-  .msg { padding: 8px 11px; border-radius: 8px; font-size: 12.5px; }
-  .err { background: rgba(220,70,70,.12); color: #a82b2b; }
-  .note { background: rgba(90,140,220,.12); color: #2d5aae; }
-  @media (prefers-color-scheme: dark) {
-    .err { color: #ff9b9b; } .note { color: #9dc0f5; }
-  }
+    color: #16181b; background: #effffb;
+    box-shadow: inset 0 0 0 8px rgba(60,220,190,.35), inset 0 0 90px rgba(60,220,190,.18); }
+  .card { width: 100%; max-width: 360px; padding: 32px 28px 30px; border-radius: 18px;
+    background: #fff; box-shadow: 0 18px 60px rgba(16,60,60,.13); text-align: center; }
+  h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: .02em; }
+  .sub { margin: 6px 0 22px; font-size: 12px; color: #8b9298; }
+  .tabs { display: flex; gap: 4px; padding: 4px; margin-bottom: 20px; border-radius: 10px; background: #f1f3f4; }
+  .tabs button { flex: 1; padding: 8px; font: inherit; font-weight: 600; color: #6c757b;
+    background: transparent; border: 0; border-radius: 8px; cursor: pointer; }
+  .tabs button.on { color: #16181b; background: #fff; box-shadow: 0 1px 5px rgba(0,0,0,.08); }
+  form { display: grid; gap: 14px; text-align: left; }
+  form[hidden] { display: none; }
+  label { display: grid; gap: 6px; font-size: 12px; color: #6c757b; }
+  input { padding: 11px 13px; font: inherit; color: #16181b; background: #fff;
+    border: 1px solid #d9dee1; border-radius: 9px; }
+  input:focus { outline: none; border-color: #16181b; box-shadow: 0 0 0 3px rgba(60,220,190,.22); }
+  .primary { padding: 12px; font: inherit; font-weight: 600; color: #fff; background: #16181b;
+    border: 0; border-radius: 9px; cursor: pointer; }
+  .primary:hover { background: #30343a; }
+  .msg { padding: 9px 12px; border-radius: 8px; font-size: 12.5px; }
+  .err { background: rgba(220,70,70,.1); color: #a82b2b; }
+  .note { background: rgba(60,160,140,.12); color: #167a68; }
+  .hint { margin: 14px 0 0; font-size: 11.5px; color: #9aa1a6; text-align: center; }
 </style>
 </head>
 <body>
-<form method="post" action="/__login">
-  <h1>挂机控制台</h1>
+<div class="card">
+  <h1>${escapeHtml(title)}</h1>
+  <p class="sub">${escapeHtml(subtitle)}</p>
+  <div class="tabs">
+    <button type="button" id="tab-login" class="${register ? '' : 'on'}">登录</button>
+    <button type="button" id="tab-register" class="${register ? 'on' : ''}">注册</button>
+  </div>
   ${error ? `<div class="msg err">${escapeHtml(error)}</div>` : ''}
   ${notice ? `<div class="msg note">${escapeHtml(notice)}</div>` : ''}
-  <input type="hidden" name="next" value="${escapeHtml(next)}">
-  <label>用户名<input name="username" autocomplete="username" autocapitalize="off" required autofocus></label>
-  <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
-  <button type="submit">登录</button>
-</form>
+  <form id="form-login" method="post" action="/__login" ${register ? 'hidden' : ''}>
+    <input type="hidden" name="next" value="${escapeHtml(next)}">
+    <label>账号<input name="username" value="${val('username')}" autocomplete="username" autocapitalize="off" required autofocus></label>
+    <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="primary" type="submit">登录</button>
+  </form>
+  <form id="form-register" method="post" action="/__register" ${register ? '' : 'hidden'}>
+    <input type="hidden" name="next" value="${escapeHtml(next)}">
+    <label>账号（2-32 位小写字母、数字、下划线或连字符）<input name="username" value="${val('username')}" autocomplete="username" autocapitalize="off" required></label>
+    <label>显示名<input name="displayName" value="${val('displayName')}" maxlength="24"></label>
+    <label>密码（至少 8 位）<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+    <label>确认密码<input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required></label>
+    <label>邀请码<input name="inviteCode" value="${val('inviteCode')}" autocapitalize="off" required></label>
+    <button class="primary" type="submit">注册</button>
+  </form>
+  <p class="hint">${registrationEnabled ? '注册需要有效邀请码，授权天数由邀请码决定' : '请使用管理员分配给你的账号登录'}</p>
+</div>
+<script>
+(function(){
+  var login=document.getElementById('form-login'), register=document.getElementById('form-register');
+  var tl=document.getElementById('tab-login'), tr=document.getElementById('tab-register');
+  function set(mode){
+    var isRegister=mode==='register';
+    login.hidden=isRegister; register.hidden=!isRegister;
+    tl.className=isRegister?'':'on'; tr.className=isRegister?'on':'';
+    try{ (isRegister?register:login).querySelector('input:not([type=hidden])').focus(); }catch(e){}
+  }
+  tl.addEventListener('click',function(){set('login');});
+  tr.addEventListener('click',function(){set('register');});
+})();
+</script>
 </body>
 </html>`;
 }
@@ -103,28 +148,77 @@ function loginPage({ error = '', notice = '', next = '/' } = {}) {
 // 位置放在右侧垂直居中：控制台顶部有工具栏、底部有固定导航，四角都会打架。
 // info 是稳定的实例信息（账号、端口、启动时间），不随每次请求变化，
 // 因此注入后的 ETag 仍然可缓存；内容变化时浏览器会自动拉新页面。
-export function accountBar(info = '') {
-  const meta = info ? `<span class="cw-hub-meta" title="页面由网关注入；数据来自该账号自己的控制台实例，括号内为实例启动时间">${escapeHtml(info)}</span>` : '';
+// 顶部平台条：品牌/账号、授权到期、更新说明弹窗、修改密码、退出。
+// 由网关注入到控制台 HTML，控制台本身仍可独立构建，不需要改前端源码。
+export function accountBar(info = '', options = {}) {
+  const { username = '', displayName = '', expiry = '', announcement = null, brand = DEFAULT_BRAND } = options;
+  const meta = info ? `<span class="cw-hub-meta" title="页面由网关注入；数据来自该账号自己的控制台实例">${escapeHtml(info)}</span>` : '';
+  const expiryHtml = expiry ? `<span class="cw-hub-expiry">${escapeHtml(expiry)}</span>` : '';
+  const who = escapeHtml(displayName || username);
+  const items = Array.isArray(announcement?.items) ? announcement.items : [];
+  const modal = announcement ? `<div id="cw-hub-announce" class="cw-hub-modal" hidden data-version="${escapeHtml(announcement.version ?? '')}">
+  <div class="cw-hub-modal-card" role="dialog" aria-modal="true" aria-label="更新说明">
+    <h2>更新说明</h2>
+    <div class="cw-hub-modal-head"><b>${escapeHtml(announcement.title ?? '')}</b><span>${escapeHtml(announcement.date ?? '')}</span></div>
+    <ul>${items.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
+    <button id="cw-hub-announce-ok" type="button">知道了</button>
+  </div>
+</div>` : '';
   return `<style>
-#cw-hub-account-bar{position:fixed;right:8px;top:46%;transform:translateY(-50%);z-index:2147483000;
-  display:flex;flex-direction:column;gap:8px;align-items:stretch;
-  font:12px/1 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
-#cw-hub-account-bar a{display:flex;align-items:center;justify-content:center;gap:4px;padding:8px 10px;
-  border-radius:10px;background:rgba(28,28,32,.8);color:#fff;text-decoration:none;
-  box-shadow:0 2px 8px rgba(0,0,0,.22);opacity:.94;
-  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);transition:background .15s,opacity .15s}
-#cw-hub-account-bar a:hover{background:rgba(77,107,254,.95);opacity:1}
-#cw-hub-account-bar svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;
-  stroke-linecap:round;stroke-linejoin:round}
-#cw-hub-account-bar .cw-hub-meta{padding:6px 8px;border-radius:8px;text-align:center;
-  font-size:10.5px;line-height:1.4;color:#e8edff;background:rgba(28,28,32,.72);opacity:.9}
-@media print{#cw-hub-account-bar{display:none}}
+#cw-hub-account-bar{position:relative;z-index:2147483000;display:flex;align-items:center;gap:10px;
+  flex-wrap:wrap;padding:6px 12px;font:12px/1.5 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+  color:#20262b;background:rgba(255,255,255,.96);border-bottom:1px solid rgba(60,200,175,.55);
+  box-shadow:0 2px 10px rgba(16,60,60,.07)}
+#cw-hub-account-bar .cw-hub-brand{font-weight:700;font-size:13px}
+#cw-hub-account-bar .cw-hub-meta{font-size:11px;color:#7b858b}
+#cw-hub-account-bar .cw-hub-expiry{font-size:11px;color:#167a68}
+#cw-hub-account-bar .cw-hub-user{margin-left:auto;font-size:11px;color:#7b858b}
+#cw-hub-account-bar .cw-hub-actions{display:flex;gap:6px;align-items:center}
+#cw-hub-account-bar .cw-hub-actions a,#cw-hub-account-bar .cw-hub-actions button{
+  padding:5px 10px;font:600 11.5px/1.4 inherit;color:#2563c9;text-decoration:none;cursor:pointer;
+  background:#fff;border:1px solid #9dc4f5;border-radius:7px}
+#cw-hub-account-bar .cw-hub-actions a:hover,#cw-hub-account-bar .cw-hub-actions button:hover{background:#eef5ff}
+.cw-hub-modal{position:fixed;inset:0;z-index:2147483001;display:grid;place-items:center;padding:20px;
+  background:rgba(10,18,20,.55);font:14px/1.7 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+.cw-hub-modal[hidden]{display:none}
+.cw-hub-modal-card{width:100%;max-width:520px;max-height:82vh;overflow:auto;padding:24px 26px 20px;
+  border-radius:16px;background:#fff;color:#20262b;box-shadow:0 24px 70px rgba(0,0,0,.28)}
+.cw-hub-modal-card h2{margin:0 0 16px;font-size:18px}
+.cw-hub-modal-head{display:flex;gap:10px;align-items:baseline;justify-content:space-between;
+  padding-bottom:10px;border-bottom:1px solid #eef0f1;font-size:14px}
+.cw-hub-modal-head span{flex:none;font-size:11.5px;color:#8b9298}
+.cw-hub-modal-card ul{margin:14px 0;padding-left:20px}
+.cw-hub-modal-card li{margin:0 0 10px;font-size:13px}
+#cw-hub-announce-ok{display:block;margin-left:auto;padding:8px 22px;font:600 13px/1.5 inherit;
+  color:#fff;background:#16181b;border:0;border-radius:9px;cursor:pointer}
+@media print{#cw-hub-account-bar,.cw-hub-modal{display:none}}
 </style>
-<div id="cw-hub-account-bar">${meta}
-  <a href="/homeland" title="家园工坊：棋盘、订单、一键合并/解锁"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>家园</a>
-  <a href="/__account" title="账号设置：改显示名、改密码"><svg viewBox="0 0 24 24"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="7" r="4"/></svg>账号</a>
-  <a href="/__logout" title="退出登录，换个账号登录"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>切换</a>
-</div>`;
+<div id="cw-hub-account-bar">
+  <span class="cw-hub-brand">${escapeHtml(brand?.title || DEFAULT_BRAND.title)}</span>
+  ${meta}${expiryHtml}
+  <span class="cw-hub-user">${who}</span>
+  <span class="cw-hub-actions">
+    ${announcement ? '<button id="cw-hub-announce-open" type="button">更新说明</button>' : ''}
+    <a href="/homeland" title="家园工坊：棋盘、订单、一键合并/解锁">家园</a>
+    <a href="/__account" title="账号设置：改显示名、改密码">修改密码</a>
+    <a href="/__logout" title="退出登录，换个账号登录">退出</a>
+  </span>
+</div>${modal}
+<script>
+(function(){
+  var modal=document.getElementById('cw-hub-announce'); if(!modal)return;
+  var version=modal.getAttribute('data-version')||'', key='cw-hub-announce-seen';
+  function open(){modal.hidden=false;}
+  function close(){modal.hidden=true;try{localStorage.setItem(key,version);}catch(e){}}
+  var openBtn=document.getElementById('cw-hub-announce-open');
+  if(openBtn)openBtn.addEventListener('click',open);
+  var ok=document.getElementById('cw-hub-announce-ok');
+  if(ok)ok.addEventListener('click',close);
+  modal.addEventListener('click',function(e){if(e.target===modal)close();});
+  var seen=''; try{seen=localStorage.getItem(key)||'';}catch(e){}
+  if(version&&seen!==version)open();
+})();
+</script>`;
 }
 
 // 保留无状态版本的导出，方便自检和文档引用。
@@ -140,9 +234,12 @@ export function accountBarInfo(username, state) {
   return `${username}${state.port ? ` · ${state.port}` : ''}${stamp ? ` · ${stamp} 启动` : ''}`;
 }
 
-export function injectAccountBar(html, info = '') {
+export function injectAccountBar(html, info = '', options = {}) {
   if (html.includes('cw-hub-account-bar')) return html;
-  const bar = info ? accountBar(info) : ACCOUNT_BAR;
+  const bar = info || Object.keys(options).length ? accountBar(info, options) : ACCOUNT_BAR;
+  // 顶部条要占文档流的第一行，不能盖住控制台自己的页头；放在 <body> 之后最稳。
+  const body = /<body\b[^>]*>/i.exec(html);
+  if (body) return html.slice(0, body.index + body[0].length) + bar + html.slice(body.index + body[0].length);
   if (/<\/body>/i.test(html)) return html.replace(/<\/body>/i, () => `${bar}</body>`);
   return html + bar;
 }
@@ -252,7 +349,8 @@ function readBody(req, limit = 8192) {
   });
 }
 
-export function createGateway({ users, instances, host = '127.0.0.1', port = 8080, sessionFile, secureCookie = false }) {
+export function createGateway({ users, instances, host = '127.0.0.1', port = 8080, sessionFile,
+  secureCookie = false, registration = null, announcement = null, brand = DEFAULT_BRAND }) {
   const sessions = new Map();
   const failures = new Map();
 
@@ -336,7 +434,7 @@ export function createGateway({ users, instances, host = '127.0.0.1', port = 808
     }
     // 账号被停用或删除后，已签发的会话必须立刻失效，不能等它自然过期。
     const record = users.get(entry.username);
-    if (!record || !record.enabled) {
+    if (!record || !record.enabled || (record.expiresAt && Date.parse(record.expiresAt) <= Date.now())) {
       sessions.delete(token);
       return null;
     }
@@ -352,7 +450,7 @@ export function createGateway({ users, instances, host = '127.0.0.1', port = 808
     const ip = clientIp(req);
     if (blocked(ip)) {
       res.writeHead(429, { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '600' });
-      res.end(loginPage({ error: '尝试次数过多，请 10 分钟后再试' }));
+      res.end(loginPage({ error: '尝试次数过多，请 10 分钟后再试', ...pageOptions() }));
       return;
     }
 
@@ -367,7 +465,12 @@ export function createGateway({ users, instances, host = '127.0.0.1', port = 808
     if (!record) {
       noteFailure(ip);
       res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(loginPage({ error: '用户名或密码不正确', next: target }));
+      res.end(loginPage({ error: '用户名或密码不正确', next: target, ...pageOptions() }));
+      return;
+    }
+    if (record.expiresAt && Date.parse(record.expiresAt) <= Date.now()) {
+      res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(loginPage({ error: '账号授权已到期，请联系管理员续期', next: target, ...pageOptions() }));
       return;
     }
 
@@ -383,6 +486,7 @@ export function createGateway({ users, instances, host = '127.0.0.1', port = 808
       res.end(loginPage({
         error: '服务已要求 HTTPS，但当前请求不是 HTTPS。请经反向代理访问，或临时把 secureCookie 设为 false 自查。',
         next: target,
+        ...pageOptions(),
       }));
       return;
     }
@@ -398,7 +502,7 @@ export function createGateway({ users, instances, host = '127.0.0.1', port = 808
       await instances.ensure(username);
     } catch (error) {
       res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(loginPage({ error: `控制台启动失败：${error.message}`, next: target }));
+      res.end(loginPage({ error: `控制台启动失败：${error.message}`, next: target, ...pageOptions() }));
       return;
     }
 
@@ -421,6 +525,41 @@ export function createGateway({ users, instances, host = '127.0.0.1', port = 808
       'Set-Cookie': cookieHeader('', secureCookie, 0),
       'Cache-Control': 'no-store',
     });
+    res.end();
+  }
+
+  const pageOptions = () => ({ brand, registrationEnabled: Boolean(registration?.enabled?.()) });
+
+  // 自助注册：邀请码决定授权天数与可用次数；成功后回登录页，不自动签发会话。
+  async function handleRegister(req, res) {
+    const ip = clientIp(req);
+    const page = (status, error, values = {}) => {
+      res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end(loginPage({ error, mode: 'register', values, ...pageOptions() }));
+    };
+    if (!registration?.enabled?.()) return page(403, '当前未开放自助注册，请联系管理员获取邀请码');
+    if (blocked(ip)) return page(429, '尝试次数过多，请 10 分钟后再试');
+
+    const form = new URLSearchParams(await readBody(req));
+    const values = {
+      username: String(form.get('username') ?? '').trim().toLowerCase(),
+      displayName: String(form.get('displayName') ?? '').trim(),
+      inviteCode: String(form.get('inviteCode') ?? '').trim(),
+    };
+    const password = String(form.get('password') ?? '');
+    if (password !== String(form.get('confirmPassword') ?? '')) {
+      noteFailure(ip);
+      return page(400, '两次输入的密码不一致', values);
+    }
+    try {
+      registration.register({ username: values.username, displayName: values.displayName,
+        code: values.inviteCode, password });
+    } catch (error) {
+      noteFailure(ip);
+      return page(400, error.message, values);
+    }
+    failures.delete(ip);
+    res.writeHead(303, { Location: '/__login?registered=1', 'Cache-Control': 'no-store' });
     res.end();
   }
 
@@ -522,7 +661,7 @@ export function createGateway({ users, instances, host = '127.0.0.1', port = 808
     }
     if (!port) {
       res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(loginPage({ error: '控制台实例未运行，请重新登录以启动' }));
+      res.end(loginPage({ error: '控制台实例未运行，请重新登录以启动', ...pageOptions() }));
       return;
     }
 
@@ -556,9 +695,17 @@ export function createGateway({ users, instances, host = '127.0.0.1', port = 808
         proxyRes.on('end', () => {
           let html;
           try {
+            const record = users.get(username) ?? null;
             html = injectAccountBar(
               decodeBody(Buffer.concat(chunks), proxyRes.headers['content-encoding']),
               accountBarInfo(username, instances.state(username)),
+              {
+                username,
+                displayName: record?.displayName ?? username,
+                expiry: expiryText(record).label,
+                announcement,
+                brand,
+              },
             );
           } catch (error) {
             if (!res.headersSent) {
@@ -690,12 +837,31 @@ export function createGateway({ users, instances, host = '127.0.0.1', port = 808
             res.end();
             return;
           }
+          const params = new URL(url, 'http://localhost').searchParams;
+          const rawNext = params.get('next') || '/';
+          const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/';
+          const notice = params.get('registered') === '1' ? '注册成功，请用新账号登录'
+            : pageOptions().registrationEnabled ? '也可使用邀请码自助注册' : '请使用管理员分配给你的账号登录';
           res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-          res.end(loginPage({ notice: '请使用管理员分配给你的账号登录' }));
+          res.end(loginPage({ notice, next, mode: params.get('mode') === 'register' ? 'register' : 'login', ...pageOptions() }));
           return;
         }
         if (req.method === 'POST') {
           await handleLogin(req, res);
+          return;
+        }
+        send(res, 405, '不支持的请求方法');
+        return;
+      }
+
+      if (pathname === '/__register') {
+        if (req.method === 'POST') {
+          await handleRegister(req, res);
+          return;
+        }
+        if (req.method === 'GET') {
+          res.writeHead(303, { Location: '/__login?mode=register', 'Cache-Control': 'no-store' });
+          res.end();
           return;
         }
         send(res, 405, '不支持的请求方法');
@@ -747,7 +913,7 @@ export function createGateway({ users, instances, host = '127.0.0.1', port = 808
           await instances.ensure(user.username);
         } catch (error) {
           res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-          res.end(loginPage({ error: `控制台启动失败：${error.message}` }));
+          res.end(loginPage({ error: `控制台启动失败：${error.message}`, ...pageOptions() }));
           return;
         }
       }

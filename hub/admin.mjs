@@ -2,10 +2,12 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { createUserStore } from './users.mjs';
+import { createRegistration } from './registration.mjs';
 
 const hubDir = import.meta.dirname;
 const usersFile = path.join(hubDir, 'users.json');
 const store = createUserStore(usersFile);
+const invites = createRegistration(path.join(hubDir, 'invite-codes.json'), store, { defaultDays: 365 });
 
 const [, , command, ...rest] = process.argv;
 
@@ -45,8 +47,11 @@ const usage = `用法：
   node hub/admin.mjs enable <用户名>
   node hub/admin.mjs disable <用户名>
   node hub/admin.mjs rm <用户名>
+  node hub/admin.mjs invite [--code 邀请码] [--days 授权天数] [--uses 可用次数] [--note 备注]
+  node hub/admin.mjs invites
+  node hub/admin.mjs invite-rm <邀请码>
 
-不指定 --password 时会自动生成随机密码并只显示一次。`;
+不指定 --password 时会自动生成随机密码并只显示一次；invite 不指定 --code 时生成随机邀请码。`;
 
 try {
   const [first] = positional();
@@ -93,6 +98,26 @@ try {
     if (!first) throw new Error('请指定用户名');
     store.remove(first);
     console.log(`已删除 ${first}（其数据目录仍保留在 data-users/${first}，需要时可手动备份或删除）`);
+  } else if (command === 'invite') {
+    const record = invites.add({
+      code: flag('code'),
+      days: flag('days') ? Number(flag('days')) : undefined,
+      uses: flag('uses') ? Number(flag('uses')) : undefined,
+      note: flag('note') ?? '',
+    });
+    console.log(`邀请码  ${record.code}`);
+    console.log(`  授权  ${record.days} 天 · 可用 ${record.uses} 次`);
+    console.log('  注册页 /__login?mode=register 使用；创建账号后自动写入到期时间。');
+  } else if (command === 'invites') {
+    const rows = invites.list();
+    if (!rows.length) console.log('还没有邀请码，注册入口会提示「未开放自助注册」。');
+    for (const row of rows) {
+      console.log(`${row.code.padEnd(16)} ${String(row.days).padStart(4)} 天  已用 ${row.used}/${row.uses}  ${row.note}`);
+    }
+  } else if (command === 'invite-rm') {
+    if (!first) throw new Error('请指定邀请码');
+    invites.remove(first);
+    console.log(`已删除邀请码 ${first}`);
   } else {
     console.log(usage);
   }
