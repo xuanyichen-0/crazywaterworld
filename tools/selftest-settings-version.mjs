@@ -853,6 +853,7 @@ try {
       // 参考站补齐新增的两个默认关闭分组。
       expected.expedition = defaultSettings().expedition;
       expected.supplyAuto = defaultSettings().supplyAuto;
+      Object.assign(expected.progression, { stanceAdjust: false, stanceAdjustFailures: 50 });
       Object.assign(expected.factory,{strategy:'smart',simulatedTargets:[],refillRules:[],refillSpeedUp:false});
       for (const fleet of expected.silicon.fleets) Object.assign(fleet, { huntPlayerIds: [], safePlayerIds: [] });
       const entry = { settingsVersion: document.version, revision: 7, settings: document.settings };
@@ -873,6 +874,26 @@ try {
     const invalid = structuredClone(legacy);
     invalid.settings.merchant.fullCargoRoutes = 'false';
     assert.throws(() => importAutomationSettings(invalid), error => !!error.fields?.['merchant.fullCargoRoutes']);
+  });
+  test('74 版旧存档不会被判为损坏配置而重置挂机', () => {
+    const old = defaultSettings();
+    delete old.progression.stanceAdjust;
+    delete old.progression.stanceAdjustFailures;
+    old.progression.enabled = true;
+    old.progression.mainline = true;
+    old.progression.maxFailures = 8;
+    const entry = { settingsVersion: 74, revision: 14, settings: old };
+    fs.writeFileSync(file, JSON.stringify({ version: 74, accounts: { old: entry } }));
+    const bytes = fs.readFileSync(file);
+    const loaded = loadRecoverableAutomationSettings('old', { file, expected: true });
+    assert.equal(loaded.recovery, undefined, '不应触发损坏恢复');
+    assert.equal(loaded.revision, 14);
+    assert.equal(loaded.settings.progression.enabled, true);
+    assert.equal(loaded.settings.progression.mainline, true);
+    assert.equal(loaded.settings.progression.maxFailures, 8);
+    assert.equal(loaded.settings.progression.stanceAdjust, false);
+    assert.equal(loaded.settings.progression.stanceAdjustFailures, 50);
+    assert.deepEqual(fs.readFileSync(file), bytes, '内存补全不写回旧文件');
   });
   test('第51版自设指针收益门槛可从存档、导出文件和旧页面草稿中移除', () => {
     const expected = defaultSettings();
@@ -959,8 +980,26 @@ try {
     settings.schedule.seasonCardDaily = true;
     assert.equal(from70().schedule.seasonCardDaily, true);
   });
+  test('74 版升级补齐站位调整配置，旧挂机选择不被重置', () => {
+    assert.equal(SETTINGS_SCHEMA_VERSION, 75);
+    const settings = defaultSettings();
+    delete settings.progression.stanceAdjust;
+    delete settings.progression.stanceAdjustFailures;
+    settings.progression.enabled = true;
+    settings.progression.maxFailures = 7;
+    const migrated = importAutomationSettings({ format: SETTINGS_FORMAT, version: 74, settings });
+    assert.equal(migrated.progression.stanceAdjust, false);
+    assert.equal(migrated.progression.stanceAdjustFailures, 50);
+    assert.equal(migrated.progression.enabled, true);
+    assert.equal(migrated.progression.maxFailures, 7);
+    settings.progression.stanceAdjust = true;
+    settings.progression.stanceAdjustFailures = 30;
+    const kept = importAutomationSettings({ format: SETTINGS_FORMAT, version: 74, settings });
+    assert.equal(kept.progression.stanceAdjust, true);
+    assert.equal(kept.progression.stanceAdjustFailures, 30);
+  });
   test('版本1升级后重复迁移保持一致，保留有效的用户值', () => {
-    assert.equal(SETTINGS_SCHEMA_VERSION, 74);
+    assert.equal(SETTINGS_SCHEMA_VERSION, 75);
     const settings = legacySettings();
     settings.factory.checkEverySeconds = 270;
     settings.resources.diamondDailyLimit = 1234;
