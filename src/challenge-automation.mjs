@@ -3,6 +3,7 @@ import { runTrialStages } from './trials.mjs';
 import { pirateAutoDay, runPirateAdvance } from './pirate-advance.mjs';
 import { pirateHuntEnabled } from './pirates.mjs';
 import { checkFleetSettlement } from './fleet-settlement.mjs';
+import { adjustStance, stancePlan } from './stance-adjust.mjs';
 
 // 断线重连沿用本次进度。重开挂机时主线和试炼重新计数，海盗先检查当日轮次。
 export function createChallengeRun() { return { mainline: {}, trials: {}, pirate: {} }; }
@@ -41,6 +42,23 @@ export async function runChallengeRound(client, config, { player, getSettings, s
     };
     try {
       const result = await run({ beforeBattle, onBattle, enabled: live, onLineupPhase, executeBattle });
+      // 挂机的「支持站位调整」：连败到阈值时只换站位、不改阵容，继续下一轮挑战。
+      if (key === 'stageAuto' && !progress.halted) {
+        const plan = stancePlan(getSettings(), { maxFailures: getSettings().progression.maxFailures });
+        const failures = progress.failures ?? 0;
+        if (plan.enabled && failures >= plan.failures && failures % plan.failures === 0) {
+          try {
+            const outcome = await adjustStance(client, config, { tried: progress.stanceTried ?? [] });
+            progress.stanceTried = outcome.tried;
+            if (outcome.changed) {
+              progress.stanceAdjustments = (progress.stanceAdjustments ?? 0) + 1;
+              finish({ reason: `连败 ${failures} 次，已调整站位（第 ${progress.stanceAdjustments} 次），下轮继续` });
+            }
+          } catch (error) {
+            finish({ reason: `站位调整失败：${error.message}` });
+          }
+        }
+      }
       if (!settled) { progress.reason = result.reason; finish({ skipped: true, reason: result.reason }); }
     } catch (error) {
       const rejected = error.prompt && error.request === (key === 'stageAuto' ? 'ChallengeStageRequest' : 'TrialRaidChallengeRequest');

@@ -42,6 +42,8 @@ import {watchFleetSpeed,readFleetSpeed,planFleetSpeed,fleetSpeedEnabled} from '.
 import { previewManualFleetSpeed, runManualFleetSpeed } from './manual-fleet-speed.mjs';
 import { homelandPage, pull as pullHomeland, stateOf as stateHomeland, movePiece as moveHomelandPiece, usePiece as useHomelandPiece, takeFromWarehouse as takeHomelandWarehouse, putToWarehouse as putHomelandWarehouse, runMerges as runHomelandMerges, runUnlocks as runHomelandUnlocks, runOrders as runHomelandOrders, runProduce as runHomelandProduce, claimDailyStamina as claimHomelandDailyStamina, claimPaidStamina as claimHomelandPaidStamina, fetchShop as fetchHomelandShop, buyShopProduct as buyHomelandShopProduct, refreshShop as refreshHomelandShop, craftToTarget as craftHomelandTarget, craftOrder as craftHomelandOrder, runBestOrder as runHomelandBestOrder, takeFromChest as takeHomelandChest, drainChests as drainHomelandChests } from './homeland.mjs';
 import { applyFloorLayout, homelandOverview } from './homeland-orna.mjs';
+import { readHomelandGrowth, runHomelandAction } from './homeland-growth.mjs';
+import { stancePlan } from './stance-adjust.mjs';
 import {observeOwnedFleets,ownedFleetCatalog} from './fleet-catalog.mjs';
 import { snowballPage, snowballView, planSnowballStep, describeSnowballAction, applySnowballAction, startSnowballSession, claimSnowballRewards, runSnowballSolve } from './snowball.mjs';
 import { snowballLabPage } from './snowball-lab-page.mjs';
@@ -2665,6 +2667,23 @@ export function createConsole({ host = '127.0.0.1', port = 17321, onLog, recover
         const { session: overviewSession, account: overviewAccount } = scoped_(parsed);
         const client = await ensureConnected(overviewSession, overviewAccount);
         json(await homelandOverview(client));
+        return;
+      }
+      // 家园成长：升级条件、科技、家居套装、楼层与打扫任务（只读）。
+      if (route === 'GET /api/homeland/growth') {
+        const { session: growthSession, account: growthAccount } = scoped_(parsed);
+        const client = await ensureConnected(growthSession, growthAccount);
+        json(await readHomelandGrowth(client, loadConfigSafe(), growthSession.player));
+        return;
+      }
+      // 家园写操作：升级家园 / 升级科技 / 分批买家具 / 完成打扫 / 解锁楼层。
+      // 全都花家园币或改游戏状态，所以统一要求 confirm:true。
+      if (route === 'POST /api/homeland/action') {
+        const payload = jsonBody();
+        needConfirm(payload);
+        const { session: actionSession, account: actionAccount } = scoped_(parsed);
+        const client = await ensureConnected(actionSession, actionAccount);
+        json(await runHomelandAction(client, loadConfigSafe(), payload));
         return;
       }
       // 楼层一键布置：不传 apply 时只算方案（只读），apply:true 才会改游戏状态。
@@ -5827,7 +5846,12 @@ export function createConsole({ host = '127.0.0.1', port = 17321, onLog, recover
         if (session.paused) throw new Error('账号已暂停，请先恢复托管');
         selectedSavedLineup(settingsView(session).settings, { presetId: payload.lineupId ?? '' });
         const schedule = manualChallengeSchedule(session, session.loop.challengeRun?.mainline);
-        json(session.stages.start(payload, async () => {
+        const stanceAdjust = stancePlan(settingsView(session).settings, {
+          enabled: payload.stanceAdjustEnabled ?? payload.stanceAdjust?.enabled,
+          failures: payload.stanceAdjustFailures ?? payload.stanceAdjust?.failures,
+          maxFailures: payload.maxFailures,
+        });
+        json(session.stages.start({ ...payload, stanceAdjust }, async () => {
           const client = await ensureConnected(session, account);
           const config = loadConfigSafe();
           let nextCheck = 0;

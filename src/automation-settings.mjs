@@ -96,7 +96,8 @@ export const DEFAULT_SETTINGS = {
   league: { dailyBattleLimit: 1, maxPowerRatio: 0, claimTask: false, buyTicket: false, buyTicketLimit: 3 },
   // 竞技场（Arena）挑战券服务端没有购买接口，只有积分赛有 LeagueBuyPoint，故只给 league 提供买券开关。
   tasks: { main: false, branch: false, achievements: false },
-  progression: { enabled: false, mainline: false, trials: false, raidIds: ['1','2','3'], maxFailures: 3 },
+  progression: { enabled: false, mainline: false, trials: false, raidIds: ['1','2','3'], maxFailures: 3,
+    stanceAdjust: false, stanceAdjustFailures: 50 },
   lineups: { presets: [], mainlinePresetId: '', trialPresets: [] },
   trials: { paid: false, ads: false, raidIds: ['1','2','3'], paidPerRaidLimit: 1, dailyDiamondBudget: 450, maxSingleCost: 50 },
   fleetDispatch: { priority: ['cityWar','pirateHunt','worldBoss','follow','treasure','radar','silicon','resourceFields'] },
@@ -193,6 +194,7 @@ const constraints = {
   'league.dailyBattleLimit': int(100000), 'league.buyTicketLimit': int(20),
   'arena.maxPowerRatio': int(1000), 'arena.buyTicketLimit': int(20), 'league.maxPowerRatio': int(1000),
   'progression.raidIds': { ...strings(3), values: ['1','2','3'] }, 'progression.maxFailures': int(100, 1),
+  'progression.stanceAdjustFailures': int(99, 20),
   'pirateHunt.maxFailures': int(100, 1),
   'pirateSweep.types': { ...strings(3), values: ['1', '2', '3'] },
   'pirateSweep.times1': int(1_000_000_000, -1), 'pirateSweep.times2': int(1_000_000_000, -1), 'pirateSweep.times3': int(1_000_000_000, -1),

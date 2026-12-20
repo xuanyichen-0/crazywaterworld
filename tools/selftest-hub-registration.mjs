@@ -153,6 +153,29 @@ try {
     assert.ok(record.expiresAt);
   });
 
+  await test('多版本更新说明按分组渲染，且真实公告文件与旧单组都兼容', () => {
+    const groups = {
+      version: 'v2',
+      releases: [
+        { title: '家园成长', date: '2026-12-20 20:15', items: ['新增家园成长 <b>转义</b>'] },
+        { title: '微信扫码登录', date: '2026-12-20 17:25', items: ['优化微信扫码登录稳定性。'] },
+      ],
+    };
+    const bar = accountBar('cw01', { announcement: groups, brand: { title: '疯狂水世界' } });
+    assert.equal((bar.match(/class="cw-hub-release"/g) || []).length, 2);
+    assert.match(bar, /家园成长/);
+    assert.match(bar, /微信扫码登录/);
+    assert.match(bar, /优化微信扫码登录稳定性。/);
+    assert.ok(!bar.includes('新增家园成长 <b>'), '公告正文必须转义');
+    assert.match(bar, /&lt;b&gt;转义&lt;\/b&gt;/);
+    assert.match(bar, /data-version="v2"/);
+    const file = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '../hub/announcements.json'), 'utf8'));
+    assert.ok(Array.isArray(file.releases) && file.releases.length >= 4, '线上公告应为多版本分组');
+    assert.ok(file.releases.every(entry => Array.isArray(entry.items) && entry.items.length));
+    // 旧的单组结构仍渲染成一个分组
+    assert.equal((accountBar('', { announcement }).match(/class="cw-hub-release"/g) || []).length, 1);
+  });
+
   await test('删除邀请码后注册入口关闭', () => {
     registration.remove('TEAM2026');
     assert.equal(registration.enabled(), false);

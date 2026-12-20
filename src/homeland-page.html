@@ -193,6 +193,21 @@
   .home-tools .line > select { flex: 0 0 auto; width: auto; }
   #layoutCustom { flex: 1 1 240px; width: auto; }
   #layoutPlan { margin-top: 4px; max-height: 220px; }
+  .home-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .home-head h2 { margin: 0; }
+  .home-head button { padding: 4px 10px; font-size: 12px; }
+  .grow-req { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; padding: 4px 0; }
+  .grow-req .name { flex: 1 1 130px; color: var(--muted); }
+  .grow-req b { font-variant-numeric: tabular-nums; }
+  .grow-ok { color: var(--ok); font-size: 12px; }
+  .grow-no { color: var(--warn); font-size: 12px; }
+  .home-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .home-btns button { padding: 6px 11px; font-size: 12.5px; }
+  .suit-card ul, .floor-card ul { margin: 8px 0 0; padding-left: 18px; font-size: 12px; color: var(--muted); }
+  .suit-card li, .floor-card li { padding: 2px 0; }
+  .floor-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+  .floor-card h3 { margin: 0 0 4px; font-size: 13px; }
+  .home-dim { color: var(--muted); font-size: 12px; }
 </style>
 </head>
 <body>
@@ -236,6 +251,25 @@
   </div>
   <div id="homeCards" class="home-grid"></div>
   <p class="home-note" id="homeNote">家园概况来自游戏家园数据。</p>
+
+  <div class="panel home-tools">
+    <div class="home-head"><h2>家园成长</h2><button id="growthRefresh">刷新家园</button></div>
+    <div id="growthBody" class="home-dim">读取中…</div>
+  </div>
+  <div class="panel home-tools">
+    <h2>家园科技</h2>
+    <div id="techBody" class="home-dim">读取中…</div>
+  </div>
+  <div class="panel home-tools">
+    <h2>家居套装</h2>
+    <div class="home-note" style="margin:0 0 8px">同款家具只计一次，按不同家具种类分档激活；已收集数量按当前已摆放家具统计，分批购买只从家园商店买 1 件缺件，不会自动连续扣币。</div>
+    <div id="suitBody" class="home-grid"></div>
+  </div>
+  <div class="panel home-tools">
+    <h2>楼层与打扫</h2>
+    <div class="home-note" style="margin:0 0 8px">查看各层开放条件与打扫进度；打扫会消耗家园币，按钮执行前会二次确认。</div>
+    <div id="floorBody"></div>
+  </div>
 </div>
 
 <div class="stats" id="stats"></div>
@@ -1560,6 +1594,7 @@ async function loadHome() {
         : '<div class="home-kv"><span>暂无摆放家具</span></div>') + '</div>').join('');
     $('homeNote').textContent = '已同步 ' + (view.floors || []).length + ' 层家具分布。楼层一键布置只会使用已有家具，缺件会列出但不会购买。';
     renderHomeControls(view);
+    loadGrowth();
   } catch (error) {
     box.innerHTML = '<div class="home-card"><h3>家园数据读取失败</h3><div class="home-kv"><span>' +
       esc(error.message) + '</span></div></div>';
@@ -1643,6 +1678,97 @@ async function layoutRequest(apply) {
 }
 $('layoutPreview').onclick = () => layoutRequest(false);
 $('layoutApply').onclick = () => layoutRequest(true);
+
+// ---- 家园成长 / 科技 / 家居套装 / 楼层与打扫 --------------------------------
+// 与「更多 → 家园」对齐：升级条件、顺序科技、套装分档与楼层打扫任务。
+// 所有写操作都先弹确认，再由服务端按 confirm:true 校验。
+const actionButton = (label, action, { id = 0, floor = 0, disabled = false, prompt = '' } = {}) =>
+  '<button data-action="' + esc(action) + '" data-id="' + id + '" data-floor="' + floor +
+  '" data-prompt="' + esc(prompt || '确认执行这个家园操作？') + '"' + (disabled ? ' disabled' : '') +
+  '>' + esc(label) + '</button>';
+
+function renderGrowth(view) {
+  const o = view.overview || {}, g = view.growth || {}, t = view.tech || {};
+  const coin = o.coin == null ? '未知' : o.coin;
+  $('growthBody').innerHTML = [
+    '<div class="home-kv"><span>当前家园</span><b>Lv.' + esc(o.level) + ' · ' + esc(o.levelName || '') + '</b></div>',
+    '<div class="home-kv"><span>累计消费家园币</span><b>' + esc(o.feat) + '</b></div>',
+    '<div class="home-kv"><span>家园币余额 / 工坊体力</span><b>' + esc(coin) + ' / ' + esc(o.stamina == null ? '未知' : o.stamina) + '</b></div>',
+    g.nextLevel ? '<h3>升至 ' + esc(g.nextLevel) + ' 级 · 条件 ' + esc(g.met) + '/' + esc(g.total) + ' 已达标</h3>' +
+      g.requirements.map(r => '<div class="grow-req"><span class="name">' + esc(r.label) + '</span><b>' +
+        esc(r.current) + ' / ' + esc(r.required) + '</b><span class="' + (r.ok ? 'grow-ok' : 'grow-no') + '">' +
+        (r.ok ? '已达标' : '未达标') + '</span></div>').join('') +
+      (g.note ? '<p class="home-note" style="margin:4px 0">' + esc(g.note) + '</p>' : '') +
+      '<div class="home-btns">' + actionButton('升级家园', 'levelUp', { disabled: !g.canUpgrade,
+        prompt: g.canUpgrade ? '确认升级家园？升级条件已全部达标。' : '升级条件尚未全部达标。' }) + '</div>'
+      : '<p class="home-note" style="margin:8px 0">已达当前配置表的最高家园等级。</p>',
+  ].join('');
+
+  $('techBody').innerHTML = t.nextLevel ? [
+    '<div class="home-kv"><span>当前科技</span><b>Lv.' + esc(t.level) + '</b></div>',
+    '<h3>下一项科技 · ' + esc(t.name) + '</h3>',
+    '<div class="home-kv"><span>属性</span><b>' + esc(t.attr) + '</b></div>',
+    '<div class="home-kv"><span>需要</span><b>家园 ' + esc(t.homelandLevel) + ' 级 · ' + esc(t.cost) + ' 家园币</b></div>',
+    t.reason ? '<p class="home-note" style="margin:4px 0">' + esc(t.reason) + '</p>' : '',
+    '<div class="home-btns">' + actionButton('升级家园科技 · ' + t.cost + ' 币', 'techUp',
+      { disabled: !t.canUpgrade, prompt: '确认消耗 ' + t.cost + ' 家园币升级「' + t.name + '」科技？' }) + '</div>',
+  ].join('') : '<span class="home-dim">科技已全部解锁。</span>';
+
+  $('suitBody').innerHTML = (view.suits || []).map(s => '<div class="home-card suit-card">' +
+    '<h3>' + esc(s.name) + ' · 已激活 ' + esc(s.activeStage) + ' 档</h3>' +
+    '<div class="home-kv"><span>已收集种类</span><b>' + esc(s.owned) + ' / ' + esc(s.kinds) + '</b></div>' +
+    '<div class="home-kv"><span>下一档</span><b>' + (s.nextStage == null ? '已全部激活' :
+      '需 ' + esc(s.nextStage) + ' 种（还差 ' + esc(s.needForNext) + '）') + '</b></div>' +
+    '<ul>' + (s.attr || []).map(a => '<li>' + (a.active ? '✓ ' : '') + esc(a.text) + ' · ' + esc(a.need) + ' 种</li>').join('') + '</ul>' +
+    (s.buy ? '<div class="home-btns">' + actionButton('分批购买 · ' + s.buy.price + ' 币', 'buy',
+      { id: s.buy.shopId, prompt: '确认花 ' + s.buy.price + ' 家园币购买 1 件「' + s.buy.name + '」？' }) + '</div>'
+      : '<p class="home-note" style="margin:6px 0">当前没有可购买的缺件（需解锁等级、限购次数与家园币余额）。</p>') +
+    '</div>').join('') || '<span class="home-dim">配置表里没有家居套装。</span>';
+
+  $('floorBody').innerHTML = (view.floors || []).map(f => '<div class="floor-card">' +
+    '<h3>' + esc(f.floor) + 'F ' + (f.unlocked ? '已开放' : '家园 ' + esc(f.unlockLevel) + ' 级开放') +
+      ' · 已装扮 ' + esc(f.pieceCount) + ' 件</h3>' +
+    '<div class="home-dim">已打扫 ' + esc(f.doneCount) + ' / ' + esc(f.taskCount) +
+      (f.decorated.length ? ' · 装扮：' + esc(f.decorated.map(d => d.name + ' ' + d.count + ' 件').join('、')) : '') + '</div>' +
+    '<ul>' + f.tasks.map(task => '<li>打扫任务 ' + esc(task.id) + ' · ' + esc(task.cost) + ' 家园币 · ' +
+      esc(task.rewards.join('、')) + (task.done ? ' · 已完成' : '') + '</li>').join('') + '</ul>' +
+    (f.nextTask ? '<div class="home-btns">' + actionButton('完成打扫任务 ' + f.nextTask.id + ' · ' + f.nextTask.cost + ' 币', 'clean',
+      { id: f.nextTask.id, prompt: '确认花 ' + f.nextTask.cost + ' 家园币完成 ' + f.floor + 'F 的打扫任务 ' + f.nextTask.id + '？' }) + '</div>' : '') +
+    (!f.unlocked ? '<div class="home-btns">' + actionButton('解锁第 ' + f.floor + ' 层', 'unlockFloor',
+      { floor: f.floor, prompt: '确认解锁 ' + f.floor + 'F？需要家园 ' + f.unlockLevel + ' 级。' }) + '</div>' : '') +
+    '</div>').join('') || '<span class="home-dim">配置表里没有楼层。</span>';
+}
+
+async function loadGrowth() {
+  try { renderGrowth(await api('/api/homeland/growth')); }
+  catch (error) {
+    for (const id of ['growthBody', 'techBody', 'suitBody', 'floorBody']) $(id).textContent = '读取失败：' + error.message;
+  }
+}
+
+async function homeAction(button) {
+  const prompt = button.getAttribute('data-prompt') || '确认执行这个家园操作？';
+  if (!confirm(prompt)) return;
+  const original = button.textContent;
+  button.disabled = true;
+  button.textContent = '执行中…';
+  try {
+    const result = await api('/api/homeland/action', { method: 'POST', body: JSON.stringify({
+      action: button.getAttribute('data-action'),
+      id: Number(button.getAttribute('data-id') || 0),
+      floor: Number(button.getAttribute('data-floor') || 0),
+      confirm: true,
+    }) });
+    toast('已执行：' + (result.label || result.action));
+    await loadHome();
+  } catch (error) { toast(error.message, true); }
+  finally { button.disabled = false; button.textContent = original; }
+}
+document.addEventListener('click', event => {
+  const button = event.target.closest('button[data-action]');
+  if (button && !button.disabled) homeAction(button);
+});
+$('growthRefresh').onclick = () => { loadHome(); loadGrowth(); };
 
 let noticeHiddenBefore = true;
 function setView(which) {

@@ -1134,14 +1134,26 @@ const HERO_STATUS = { ready: '可做', done: '已完成', blocked: '不可做' }
 
 let stageVersion = 0;
 let stageAccount = null;
+function stancePreferences() {
+  return {
+    enabled: Boolean($('stance-adjust')?.checked),
+    failures: Number($('stance-adjust-failures')?.value || 50),
+  };
+}
 function stagePreferences() {
-  return { maxFailures: Number($('stage-failures').value), lineupId: selectedLineupId('mainline') };
+  return { maxFailures: Number($('stage-failures').value), lineupId: selectedLineupId('mainline'),
+    stanceAdjustEnabled: stancePreferences().enabled, stanceAdjustFailures: stancePreferences().failures };
 }
 function renderStages(data) {
   stateActions.setGameData(current, 'stages', data);
   $('stage-start').disabled = data.running || !current;
   $('stage-stop').disabled = !data.running || data.stopping;
   $('stage-failures').disabled = data.running;
+  if ($('stance-adjust')) $('stance-adjust').disabled = data.running;
+  if ($('stance-adjust-failures')) $('stance-adjust-failures').disabled = data.running;
+  if ($('stance-adjust-state')) $('stance-adjust-state').textContent = data.stanceEnabled
+    ? '站位调整已开启 · 已调整 ' + (data.stanceAdjustments || 0) + ' 次' + (data.stanceReason ? ' · ' + data.stanceReason : '')
+    : '站位调整未开启';
   const lineupControl = $('stage-lineup-control');
   let lineupSelect = lineupControl.querySelector('select');
   if (!lineupSelect || lineupSelect.dataset.lineupAccount !== current) {
@@ -1178,6 +1190,8 @@ async function refreshStages() {
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem('stages:' + account)) || {}; } catch {}
     $('stage-failures').value = saved.maxFailures || 3;
+    if ($('stance-adjust')) $('stance-adjust').checked = Boolean(saved.stanceAdjustEnabled);
+    if ($('stance-adjust-failures')) $('stance-adjust-failures').value = saved.stanceAdjustFailures || 50;
     $('stage-start').disabled = $('stage-stop').disabled = true;
     $('stage-view').textContent = '正在读取状态';
   }
@@ -1196,13 +1210,27 @@ async function stageCommand(start) {
     reportError(new Error('失败停止次数需要填写正整数'), '主线推关');
     return;
   }
+  if (start && prefs.stanceAdjustEnabled) {
+    if (!Number.isSafeInteger(prefs.stanceAdjustFailures) || prefs.stanceAdjustFailures < 20 || prefs.stanceAdjustFailures > 99) {
+      reportError(new Error('站位调整触发失败次数须为 20–99 的整数'), '主线推关');
+      return;
+    }
+    if (prefs.maxFailures <= prefs.stanceAdjustFailures) {
+      reportError(new Error('失败停止次数需高于站位调整触发失败次数，否则不会触发'), '主线推关');
+      return;
+    }
+  }
   ++stageVersion;
   $('stage-start').disabled = $('stage-stop').disabled = true;
   try {
     const data = await call('/api/stages/' + (start ? 'start' : 'stop'), {
       method: 'POST', body: JSON.stringify({ confirm: true, ...prefs }),
     });
-    if (start) { try { localStorage.setItem('stages:' + account, JSON.stringify({ maxFailures: prefs.maxFailures })); } catch {} }
+    if (start) { try { localStorage.setItem('stages:' + account, JSON.stringify({
+      maxFailures: prefs.maxFailures,
+      stanceAdjustEnabled: prefs.stanceAdjustEnabled,
+      stanceAdjustFailures: prefs.stanceAdjustFailures,
+    })); } catch {} }
     if (account === current) renderStages(data);
   } catch (error) {
     if (account === current) { reportError(error); }

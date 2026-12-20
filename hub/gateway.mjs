@@ -155,12 +155,20 @@ export function accountBar(info = '', options = {}) {
   const meta = info ? `<span class="cw-hub-meta" title="页面由网关注入；数据来自该账号自己的控制台实例">${escapeHtml(info)}</span>` : '';
   const expiryHtml = expiry ? `<span class="cw-hub-expiry">${escapeHtml(expiry)}</span>` : '';
   const who = escapeHtml(displayName || username);
-  const items = Array.isArray(announcement?.items) ? announcement.items : [];
+  // 公告按版本分组：旧版单组 {title,date,items} 自动兼容成一个分组。
+  const releases = (Array.isArray(announcement?.releases) ? announcement.releases : [])
+    .filter(entry => entry && Array.isArray(entry.items) && entry.items.length);
+  if (!releases.length && Array.isArray(announcement?.items) && announcement.items.length) {
+    releases.push({ title: announcement.title ?? '', date: announcement.date ?? '', items: announcement.items });
+  }
+  const releaseHtml = releases.map(entry => `<section class="cw-hub-release">
+    <div class="cw-hub-modal-head"><b>${escapeHtml(entry.title ?? '')}</b><span>${escapeHtml(entry.date ?? '')}</span></div>
+    <ul>${entry.items.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
+  </section>`).join('');
   const modal = announcement ? `<div id="cw-hub-announce" class="cw-hub-modal" hidden data-version="${escapeHtml(announcement.version ?? '')}">
   <div class="cw-hub-modal-card" role="dialog" aria-modal="true" aria-label="更新说明">
     <h2>更新说明</h2>
-    <div class="cw-hub-modal-head"><b>${escapeHtml(announcement.title ?? '')}</b><span>${escapeHtml(announcement.date ?? '')}</span></div>
-    <ul>${items.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
+    ${releaseHtml}
     <button id="cw-hub-announce-ok" type="button">知道了</button>
   </div>
 </div>` : '';
@@ -181,9 +189,11 @@ export function accountBar(info = '', options = {}) {
 .cw-hub-modal{position:fixed;inset:0;z-index:2147483001;display:grid;place-items:center;padding:20px;
   background:rgba(10,18,20,.55);font:14px/1.7 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
 .cw-hub-modal[hidden]{display:none}
-.cw-hub-modal-card{width:100%;max-width:520px;max-height:82vh;overflow:auto;padding:24px 26px 20px;
+.cw-hub-modal-card{width:100%;max-width:620px;max-height:82vh;overflow:auto;padding:24px 26px 20px;
   border-radius:16px;background:#fff;color:#20262b;box-shadow:0 24px 70px rgba(0,0,0,.28)}
 .cw-hub-modal-card h2{margin:0 0 16px;font-size:18px}
+.cw-hub-release{margin:0 0 18px;padding-bottom:6px;border-bottom:1px solid #eef0f1}
+.cw-hub-release:last-of-type{border-bottom:0;margin-bottom:6px}
 .cw-hub-modal-head{display:flex;gap:10px;align-items:baseline;justify-content:space-between;
   padding-bottom:10px;border-bottom:1px solid #eef0f1;font-size:14px}
 .cw-hub-modal-head span{flex:none;font-size:11.5px;color:#8b9298}

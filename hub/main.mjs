@@ -61,7 +61,9 @@ async function main() {
   if (fs.existsSync(paths.announcements)) {
     try {
       const parsed = JSON.parse(fs.readFileSync(paths.announcements, 'utf8'));
-      if (Array.isArray(parsed.items) && parsed.items.length) announcement = parsed;
+      // 多版本分组优先；旧的单组 {title,date,items} 也能直接用。
+      if (Array.isArray(parsed.releases) && parsed.releases.length) announcement = parsed;
+      else if (Array.isArray(parsed.items) && parsed.items.length) announcement = parsed;
     } catch (error) {
       console.error(`更新说明读取失败：${error.message}`);
     }

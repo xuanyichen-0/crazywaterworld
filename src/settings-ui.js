@@ -488,6 +488,8 @@ const configGroups = [
     configField('progression.raidIds','自动推关副本','multi',{ parent: 'progression.trials',catalog:'trialRaids',empty:'请选择自动推关副本'}),
     configField('lineups.trialPresets','各副本自动挑战阵容','trialLineups',{parent:'progression.trials',wide:true}),
     configField('progression.maxFailures','失败停止次数','number',{unit:'次',help:'主线与每个试炼分别累计同一关的连续战败，通关清零。跨挂机轮次和断线重连保留；达到上限后本次挂机不再重试，暂停后重新开始挂机可重试。不是挑战总次数，也不统计网络错误。仅用于挂机，挑战页手动参数独立。'}),
+    configField('progression.stanceAdjust','支持站位调整','switch',{help:'无需保存阵容：连续挑战失败达到设定次数后自动调整站位，仅换站位、不改阵容。与挑战页开关共用，失败停止次数需高于触发次数。'}),
+    configField('progression.stanceAdjustFailures','站位调整触发失败次数','number',{parent:'progression.stanceAdjust',unit:'次',help:'默认 50 次、最低 20 次、最高 99 次。触发后继续挑战，达到失败停止次数才真正停下；挂机配置的失败停止次数上限为 100。'}),
     configField('schedule.trialSweep','试炼首轮免费扫荡','switch',{help:'只使用免费档位，扫荡与自动推关分别控制，不计入失败停止次数。'}),
   ] },
   { id: 'pirate-hunt', title: '海盗', category: 'world', fields: [

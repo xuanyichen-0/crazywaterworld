@@ -14,6 +14,18 @@ export function stagePanel() {
   return renderToStaticMarkup(
     <div className="grid gap-3">
     <Card>
+      <CardContent>
+        <div className="bar">
+          <label className="choice-field"><span>支持站位调整</span>
+            <input id="stance-adjust" aria-label="支持站位调整" type="checkbox" />
+          </label>
+          <span className="dim">无需保存阵容，失败达到设定次数后继续调整站位，仅换站位、不改阵容；失败停止需高于该值</span>
+          <label>失败达到 <Input id="stance-adjust-failures" aria-label="站位调整触发失败次数" title="默认 50 次、最低 20 次，需确保失败停止次数高于该值" className="w-20" type="number" min="20" max="99" defaultValue="50" /> 次后调整</label>
+        </div>
+        <p id="stance-adjust-state" className="dim" role="status" />
+      </CardContent>
+    </Card>
+    <Card>
       <CardHeader>
         <CardTitle className="title-with-help">主线 / 闯关<HelpTip title="主线 / 闯关">点击开始后连续挑战，每场间隔5秒，同一关连续战败达到本页设置后停止，通关清零。这里的手动参数独立于挂机配置，不会开启每轮挂机。</HelpTip><span id="stage-view" className="heading-status" role="status" aria-live="polite">未同步</span></CardTitle>
       </CardHeader>

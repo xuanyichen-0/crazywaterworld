@@ -104,6 +104,8 @@ const core = [
   'tools/selftest-hub-instances.mjs',
   'tools/selftest-hub-registration.mjs',
   'tools/selftest-homeland-orna.mjs',
+  'tools/selftest-homeland-growth.mjs',
+  'tools/selftest-stance-adjust.mjs',
   'tools/selftest-page-assets.mjs',
   'tools/selftest-merchant-activity-ui.mjs',
   'tools/selftest-hero-raid-settings-http.mjs',
